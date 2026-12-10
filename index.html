@@ -84,6 +84,20 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 6px 12px}
 .half{flex:1;min-width:0;white-space:nowrap;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#aeaeb2;background:#fafafa}
 .half+.half{border-left:1px solid #ececf0}
 .half.s-ok,.half.s-a,.half.s-l,.half.s-k{color:#fff}
+/* 不在本任务名单 */
+.cell.out{background:#ececf0!important;color:#c7c7cc;border:1.5px dashed #d1d1d6}
+.half.out{color:#d1d1d6;background:#f2f2f7}
+/* 选人模式 */
+.cell.picked{background:var(--accent)!important;color:#fff}
+.cell.picked .badge{color:#fff}
+.stat.pickbar{flex-basis:100%;background:#e8f2ff;font-size:14px}
+.btnrow.mini{margin-bottom:6px}
+.btnrow.mini button{padding:9px 4px;font-size:14px;min-width:0;background:#fff;border-radius:10px}
+.btnrow.mini button.on{background:var(--accent);color:#fff}
+.picking .bottom,.picking .chips,.picking .row2{opacity:.35;pointer-events:none}
+.picking .seg{pointer-events:none}
+.gt2{font-size:13px;color:var(--sub);margin:2px 4px 6px}
+.item:disabled{color:inherit}
 .hint{margin:30px 16px;text-align:center;color:var(--sub);font-size:14px;line-height:1.7}
 .hint button{color:var(--accent);font-weight:600}
 
@@ -12630,7 +12644,7 @@ function roundName(r) { return (CN_ROUND[r] || (r + 1)) + '订'; } // r = 打回
 /* ---------------- 数据 ---------------- */
 var S;
 function blank() {
-  return { v: 1, classes: [], tasks: [], ui: { classId: null, date: today(), sel: {} },
+  return { v: 1, classes: [], tasks: [], groups: {}, ui: { classId: null, date: today(), sel: {} },
     settings: { autoPass: true, sound: true, presets: ['作业订正', '试卷订正', '默写订正', '早读签到'] }, lastBackup: 0 };
 }
 function load() {
@@ -12639,6 +12653,7 @@ function load() {
   var b = blank();
   S.ui = Object.assign(b.ui, S.ui || {}); S.settings = Object.assign(b.settings, S.settings || {});
   S.ui.date = today();
+  if (!S.groups) S.groups = {};
   if (!S.classes.length) {
     S.classes.push(newClass('1班')); S.classes.push(newClass('2班'));
   }
@@ -12693,9 +12708,16 @@ function toggleSel(id) {
   S.ui.sel[c.id] = sel; save(); render();
 }
 function rec(t, sid) { return (t.rec && t.rec[sid]) || null; }
+/* 参与同学：t.only 为空 = 全班；否则只统计名单里的人 */
+function inTask(t, sid) { return !t.only || t.only.indexOf(sid) >= 0; }
+function members(t) { var c = getClass(t.classId); return c.students.filter(function (s) { return inTask(t, s.id); }); }
+function addToTask(t, sid) { if (t.only && t.only.indexOf(sid) < 0) { t.only.push(sid); save(); } }
+var pick = null; // 选人模式 {set, title, done, cancel}
+function startPick(title, ids, done, cancel) { pick = { set: {}, title: title, done: done, cancel: cancel }; ids.forEach(function (id) { pick.set[id] = 1; }); closeSheet(); swapMode = false; render(); $('#main').scrollTop = 0; }
+function pickIds() { var c = curClass(); return c.seats.filter(function (id) { return id && pick.set[id]; }); }
 function progress(t) {
   var c = getClass(t.classId), n = 0, ok = 0, ex = 0, a = 0, l = 0, k = 0;
-  c.students.forEach(function (s) { var r = rec(t, s.id); n++;
+  members(t).forEach(function (s) { var r = rec(t, s.id); n++;
     if (t.kind === 'fix') { if (r && r.s === 'ok') ok++; else if (r && r.s === 'ex') ex++; }
     else { var st = r ? r.s : 'p'; if (st === 'a') a++; else if (st === 'l') l++; else if (st === 'k') k++; }
   });
@@ -12776,7 +12798,7 @@ function render() {
     var prog = t.kind === 'fix' ? p.ok + '/' + p.need : (p.a + p.k + p.l ? '缺' + (p.a + p.k) + (p.l ? ' 迟' + p.l : '') : '全到');
     return '<button class="chip' + (i >= 0 ? ' on' : '') + '" data-tid="' + t.id + '">' +
       (i >= 0 ? '<span class="tag">' + shortTag(t, i) + '</span>' : '') +
-      (t.kind === 'att' ? '📍' : '') + esc(t.title) +
+      (t.kind === 'att' ? '📍' : '') + (t.only ? '👥' : '') + esc(t.title) +
       (t.date !== S.ui.date ? ' <span class="old">' + fmtDate(t.date) + '</span>' : '') +
       ' <span class="prog">' + prog + '</span></button>';
   }).join('') + '<button class="chip add" id="chipAdd">＋ 新任务</button>';
@@ -12793,6 +12815,10 @@ function render() {
     return '<div class="stat">📍' + esc(t.title) + '　实到 <b>' + p.here + '</b>/' + p.n +
       '<br>缺席 ' + p.a + '　迟到 ' + p.l + '　请假 ' + p.k + '</div>';
   }).join('') + (swapMode ? '<div class="stat" style="background:#e8f2ff">🔀 调座位模式：依次点两个座位互换。<button id="swapDone" style="color:#0a84ff;font-weight:700">完成</button></div>' : '');
+  document.body.classList.toggle('picking', !!pick);
+  if (pick) $('#stats').innerHTML = '<div class="stat pickbar"><div><b>👥 ' + esc(pick.title) + '</b></div><div style="margin:4px 0 8px">点座位选择 / 取消，已选 <b>' + pickIds().length + '</b> / ' + c.students.length + ' 人</div>' +
+    '<div class="btnrow mini"><button data-pk="all">全选</button><button data-pk="none">清空</button><button data-pk="inv">反选</button><button data-pk="grp">存为分组</button></div>' +
+    '<div class="btnrow mini" style="margin:0"><button data-pk="cancel">取消</button><button data-pk="ok" class="on">✓ 完成</button></div></div>';
   // 座位网格
   var st = $('#stage');
   if (!c.students.length) {
@@ -12805,13 +12831,16 @@ function render() {
     if (!sid) { html += '<div class="cell empty" data-empty="1" data-pos="' + c.seats.indexOf(sid) + '"></div>'; return; }
     var s = stuById(c, sid), nm = esc(s.name), lc = s.name.length > 3 ? ' long' : '';
     var sw = swapFirst === sid ? ' swapsel' : '';
-    if (ts.length === 1) {
-      var t = ts[0], r = rec(t, sid), b = stShort(t, r);
-      if (t.kind === 'att' && b === '到') b = '';
-      html += '<div class="cell ' + stCls(t, r) + sw + '" data-sid="' + sid + '"><span class="badge">' + b + '</span><div class="nm' + lc + '">' + nm + '</div></div>';
+    if (pick) {
+      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '"><span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span><div class="nm' + lc + '">' + nm + '</div></div>';
+    } else if (ts.length === 1) {
+      var t = ts[0], r = rec(t, sid), b = stShort(t, r), inn = inTask(t, sid);
+      if ((t.kind === 'att' && b === '到') || !inn) b = '';
+      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '"><span class="badge">' + b + '</span><div class="nm' + lc + '">' + nm + '</div></div>';
     } else if (ts.length === 2) {
-      html += '<div class="cell' + sw + '" data-sid="' + sid + '"><div class="nm' + lc + '">' + nm + '</div><div class="halves">' +
+      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '"><div class="nm' + lc + '">' + nm + '</div><div class="halves">' +
         ts.map(function (t, i) { var r = rec(t, sid), b = stMini(t, r);
+          if (!inTask(t, sid)) return '<div class="half out" data-ti="' + i + '">—</div>';
           return '<div class="half ' + stCls(t, r) + '" data-ti="' + i + '">' + (b || shortTag(t, i)) + '</div>'; }).join('') +
         '</div></div>';
     } else {
@@ -12857,14 +12886,16 @@ function onTap(p) {
   var c = curClass(), sid = p.cell.dataset.sid || null, pos = +p.cell.dataset.pos;
   if (swapMode) { doSwap(c, pos); return; }
   if (!sid) return;
+  if (pick) { if (pick.set[sid]) delete pick.set[sid]; else pick.set[sid] = 1; render(); return; }
   var ts = selTasks();
   if (!ts.length) { toast('先在上方选择或新建一个任务'); return; }
-  if (ts.length === 1) { primary(ts[0], sid); return; }
-  if (p.half) { primary(ts[+p.half.dataset.ti], sid); return; }
+  var tt = ts.length === 1 ? ts[0] : (p.half ? ts[+p.half.dataset.ti] : null);
+  if (tt && !inTask(tt, sid)) { toast('不在「' + tt.title + '」的名单里，长按可以加入'); return; }
+  if (tt) { primary(tt, sid); return; }
   openDualSheet(sid);
 }
 function onLong(p) {
-  var sid = p.cell.dataset.sid; if (!sid || swapMode) return;
+  var sid = p.cell.dataset.sid; if (!sid || swapMode || pick) return;
   var ts = selTasks();
   if (!ts.length) { openStudentSheet(sid); return; }
   if (ts.length === 1) { openCellSheet(ts[0], sid); return; }
@@ -12933,68 +12964,169 @@ function recInfo(t, r) {
 }
 function openCellSheet(t, sid, after) {
   var c = getClass(t.classId), s = stuById(c, sid);
+  if (!inTask(t, sid)) {
+    openSheet(s.name + ' · ' + t.title, '<div class="note">' + esc(s.name) + ' 不在这个任务的名单里。</div><div class="btnrow"><button data-act="join">＋ 加入名单</button>' + (t.kind === 'fix' ? '<button data-act="joinok" class="ok">加入并过关</button>' : '') + '</div>', {
+      join: function () { addToTask(t, sid); closeSheet(); render(); flashCell(sid); toast('已把 ' + s.name + ' 加入「' + t.title + '」'); },
+      joinok: function () { addToTask(t, sid); closeSheet(); setRec(t, sid, { s: 'ok', r: 0 }); }
+    });
+    return;
+  }
   openSheet(s.name + ' · ' + t.title, recInfo(t, rec(t, sid)) + taskButtons(t, sid, 'x'), taskActs(t, sid, 'x', after));
 }
 function openDualSheet(sid) {
   var c = curClass(), s = stuById(c, sid), ts = selTasks(), html = '', acts = {};
   ts.forEach(function (t, i) {
-    html += '<div class="gt" style="font-size:13px;color:#8e8e93;margin:4px 4px 6px">' + shortTag(t, i) + ' · ' + esc(t.title) + '</div>' + recInfo(t, rec(t, sid)) + taskButtons(t, sid, 't' + i);
+    html += '<div class="gt" style="font-size:13px;color:#8e8e93;margin:4px 4px 6px">' + shortTag(t, i) + ' · ' + esc(t.title) + '</div>';
+    if (!inTask(t, sid)) { html += '<div class="btnrow"><button data-act="join' + i + '">＋ 不在名单里，点此加入</button></div>'; acts['join' + i] = function () { addToTask(t, sid); render(); openDualSheet(sid); }; return; }
+    html += recInfo(t, rec(t, sid)) + taskButtons(t, sid, 't' + i);
     Object.assign(acts, taskActs(t, sid, 't' + i));
   });
   openSheet(s.name, html, acts);
 }
 function openStudentSheet(sid) {
   var c = curClass(), s = stuById(c, sid);
-  var list = classTasks(c).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.created - a.created; }).slice(0, 40);
+  var list = classTasks(c).filter(function (t) { return inTask(t, sid); }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.created - a.created; }).slice(0, 40);
   var rows = list.map(function (t) { var r = rec(t, sid), cls = stCls(t, r);
     return '<div class="item"><span>' + fmtDate(t.date) + ' ' + esc(t.title) + '</span><span class="r ' + '">' + stLong(t, r) + (r && r.n ? ' · ' + esc(r.n) : '') + '</span></div>'; }).join('');
   openSheet(s.name + (s.no ? '（' + s.no + '）' : ''), '<div class="group">' + (rows || '<div class="item">还没有任何记录</div>') + '</div>');
 }
 
 /* ---------------- 新建任务 ---------------- */
-function openNewTask() {
-  var kind = 'fix', both = S.classes.length > 1;
+function namesOf(c, ids) { return ids.map(function (id) { var s = stuById(c, id); return s ? s.name : ''; }).filter(Boolean).join('、'); }
+function openNewTask(pre) {
+  pre = pre || {};
+  var c = curClass();
+  var kind = pre.kind || 'fix', both = pre.both != null ? pre.both : S.classes.length > 1, scope = pre.scope || null; // scope：null = 全班；{ids, label} = 部分同学
+  function state() { return { kind: kind, both: both, scope: scope, title: $('#ntTitle') ? $('#ntTitle').value : (pre.title || '') }; }
   function draw() {
+    var title = $('#ntTitle') ? $('#ntTitle').value : (pre.title || '');
+    var groups = S.groups[c.id] || [];
     var html = '<div class="btnrow"><button data-act="k" data-v="fix" class="' + (kind === 'fix' ? 'on' : '') + '">✏️ 订正过关</button>' +
       '<button data-act="k" data-v="att" class="' + (kind === 'att' ? 'on' : '') + '">📍 签到</button></div>' +
       '<div class="group"><div class="item"><span>名称</span><input type="text" id="ntTitle" placeholder="如：第5单元测验订正"></div></div>' +
       '<div class="namelist" style="padding:0 0 10px">' + S.settings.presets.map(function (p) { return '<button data-act="pre">' + esc(p) + '</button>'; }).join('') + '</div>' +
-      (S.classes.length > 1 ? '<div class="group"><button class="item" data-act="both"><span>' + (both ? '☑️' : '⬜️') + ' 所有班级同时创建</span><span class="r">' + S.classes.map(function (k) { return esc(k.name); }).join('、') + '</span></button></div>' : '') +
+      '<div class="gt2">参与同学</div>' +
+      '<div class="btnrow"><button data-act="sAll" class="' + (!scope ? 'on' : '') + '">全班 ' + c.students.length + ' 人</button>' +
+      '<button data-act="sPick" class="' + (scope ? 'on' : '') + '">' + (scope ? '部分 ' + scope.ids.length + ' 人 ✎' : '在座位图上选') + '</button></div>' +
+      '<div class="btnrow"><button data-act="sFrom">沿用某任务未完成的人</button><button data-act="sPaste">粘贴名字</button></div>' +
+      (groups.length ? '<div class="namelist" style="padding:0 0 10px">' + groups.map(function (g, i) { return '<button data-act="sGrp" data-i="' + i + '">👥 ' + esc(g.name) + '（' + g.ids.length + '）</button>'; }).join('') + '</div>' : '') +
+      (scope ? '<div class="note" style="background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:12px">' + (scope.label ? '<b>' + esc(scope.label) + '</b>：' : '') + esc(namesOf(c, scope.ids)) + '</div>' : '') +
+      (!scope && S.classes.length > 1 ? '<div class="group"><button class="item" data-act="both"><span>' + (both ? '☑️' : '⬜️') + ' 所有班级同时创建</span><span class="r">' + S.classes.map(function (k) { return esc(k.name); }).join('、') + '</span></button></div>' : '') +
       '<div class="note">日期：' + fmtDate(S.ui.date, true) + '。订正任务没全部过关时，会在之后 14 天里继续显示在任务栏，可以跨天接着订正。</div>';
-    var v = $('#ntTitle') ? $('#ntTitle').value : '';
-    openSheet('新建任务', html, acts, { text: '创建', fn: create });
-    $('#ntTitle').value = v;
+    openSheet('新建任务 · ' + c.name, html, acts, { text: '创建', fn: create });
+    $('#ntTitle').value = title;
   }
   var acts = {
     k: function (b) { kind = b.dataset.v; draw(); if (kind === 'att' && !$('#ntTitle').value) $('#ntTitle').value = '签到'; },
-    pre: function (b) { $('#ntTitle').value = b.textContent; if (/签到/.test(b.textContent)) { kind = 'att'; draw(); $('#ntTitle').value = b.textContent; } },
-    both: function () { both = !both; draw(); }
+    pre: function (b) { $('#ntTitle').value = b.textContent; if (/签到/.test(b.textContent) && kind !== 'att') { kind = 'att'; draw(); $('#ntTitle').value = b.textContent; } },
+    both: function () { both = !both; draw(); },
+    sAll: function () { scope = null; draw(); },
+    sPick: function () {
+      var st = state();
+      startPick('选择参与「' + (st.title || '新任务') + '」的同学', scope ? scope.ids : [], function (ids) {
+        st.scope = ids.length ? { ids: ids, label: '' } : null; openNewTask(st);
+      }, function () { openNewTask(st); });
+    },
+    sFrom: function () { openFromTask(state()); },
+    sPaste: function () { openPasteNames(state()); },
+    sGrp: function (b) { var g = groups()[+b.dataset.i]; var ids = g.ids.filter(function (id) { return stuById(c, id); }); scope = { ids: ids, label: '分组「' + g.name + '」' }; draw(); }
   };
+  function groups() { return S.groups[c.id] || []; }
   function create() {
     var title = ($('#ntTitle').value || '').trim() || (kind === 'att' ? '签到' : '订正');
-    var targets = both ? S.classes : [curClass()], cur = curClass(), mine = null;
-    targets.forEach(function (c) {
-      var t = { id: uid(10), classId: c.id, kind: kind, title: title, date: S.ui.date, created: Date.now(), rec: {} };
-      S.tasks.push(t); if (c === cur) mine = t;
-      var sel = (S.ui.sel[c.id] || []).filter(function (id) { var x = getTask(id); return x && x.kind === kind; });
-      sel.push(t.id); if (sel.length > 2) sel.shift(); S.ui.sel[c.id] = sel;
+    if (scope && !scope.ids.length) { toast('还没有选择参与的同学'); return; }
+    var targets = (both && !scope) ? S.classes : [c], mine = null;
+    targets.forEach(function (k) {
+      var t = { id: uid(10), classId: k.id, kind: kind, title: title, date: S.ui.date, created: Date.now(), rec: {} };
+      if (scope && scope.ids.length < k.students.length) t.only = scope.ids.slice();
+      S.tasks.push(t); if (k === c) mine = t;
+      var sel = (S.ui.sel[k.id] || []).filter(function (id) { var x = getTask(id); return x && x.kind === kind; });
+      sel.push(t.id); if (sel.length > 2) sel.shift(); S.ui.sel[k.id] = sel;
     });
     if (S.settings.presets.indexOf(title) < 0) { S.settings.presets.unshift(title); S.settings.presets = S.settings.presets.slice(0, 8); }
     save(); closeSheet(); render();
-    toast('已创建「' + title + '」' + (targets.length > 1 ? '（' + targets.length + ' 个班）' : '') + (mine && selIds().length === 2 ? '，已与另一项并排显示' : ''));
+    toast('已创建「' + title + '」' + (mine && mine.only ? '（' + mine.only.length + ' 人）' : '') + (targets.length > 1 ? '（' + targets.length + ' 个班）' : '') + (mine && selIds().length === 2 ? '，已与另一项并排显示' : ''));
   }
   draw();
-  setTimeout(function () { var i = $('#ntTitle'); if (i) i.focus(); }, 250);
+  if (!pre.title) setTimeout(function () { var i = $('#ntTitle'); if (i) i.focus(); }, 250);
+}
+/* 沿用某个任务里“没完成”的人：订正 = 未过关；签到 = 缺席 / 迟到 / 请假 */
+function unfinishedIds(t) {
+  return members(t).filter(function (s) { var r = rec(t, s.id);
+    if (t.kind === 'fix') return !r || (r.s !== 'ok' && r.s !== 'ex');
+    return r && r.s !== 'p';
+  }).map(function (s) { return s.id; });
+}
+function openFromTask(st) {
+  var c = curClass(), list = classTasks(c).slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.created - a.created; }).slice(0, 25);
+  var html = '<div class="note">选一个任务，把其中<b>没完成</b>的同学（订正 = 未过关；签到 = 缺席 / 迟到 / 请假）作为新任务的参与同学。</div><div class="group">' +
+    (list.map(function (t) { var n = unfinishedIds(t).length;
+      return '<button class="item" data-act="use" data-t="' + t.id + '"' + (n ? '' : ' disabled style="opacity:.4"') + '><span>' + (t.kind === 'att' ? '📍' : '✏️') + ' ' + esc(t.title) + ' <small style="color:#8e8e93">' + fmtDate(t.date) + '</small></span><span class="r">' + n + ' 人</span></button>'; }).join('') || '<div class="item">还没有任务</div>') + '</div>';
+  openSheet('沿用未完成名单', html, {
+    use: function (b) { var t = getTask(b.dataset.t), ids = unfinishedIds(t); if (!ids.length) return; st.scope = { ids: ids, label: '「' + t.title + '」未完成' }; openNewTask(st); }
+  }, { text: '返回', fn: function () { openNewTask(st); } });
+}
+function matchNames(c, text) {
+  var words = text.split(/[\s,，、;；。.]+/).map(function (w) { return w.replace(/^\d+/, '').trim(); }).filter(Boolean);
+  var ids = [], miss = [];
+  words.forEach(function (w) {
+    var s = c.students.filter(function (x) { return x.name === w; })[0] || c.students.filter(function (x) { return x.no && x.no === w; })[0];
+    if (s) { if (ids.indexOf(s.id) < 0) ids.push(s.id); } else miss.push(w);
+  });
+  return { ids: ids, miss: miss };
+}
+function openPasteNames(st) {
+  var c = curClass();
+  openSheet('粘贴名字', '<div class="note">把名字粘贴进来（比如从微信、成绩表里复制），名字之间用空格、逗号、顿号或换行隔开都可以。</div><div class="group"><textarea class="big" id="pasteTa" style="min-height:160px" placeholder="张三、李四 王五"></textarea></div>', {},
+    { text: '确定', fn: function () {
+      var m = matchNames(c, $('#pasteTa').value);
+      if (m.miss.length) alert('这些名字在「' + c.name + '」里找不到，已忽略：\n' + m.miss.join('、'));
+      if (!m.ids.length) return;
+      st.scope = { ids: m.ids, label: '粘贴的名单' }; openNewTask(st);
+    } });
+  setTimeout(function () { var t = $('#pasteTa'); if (t) t.focus(); }, 250);
+}
+
+/* ---------------- 选人模式（在座位图上点选） ---------------- */
+function pickAction(a) {
+  var c = curClass();
+  if (a === 'all') c.students.forEach(function (s) { pick.set[s.id] = 1; });
+  else if (a === 'none') pick.set = {};
+  else if (a === 'inv') c.students.forEach(function (s) { if (pick.set[s.id]) delete pick.set[s.id]; else pick.set[s.id] = 1; });
+  else if (a === 'grp') {
+    var ids = pickIds(); if (!ids.length) { toast('先选几个同学'); return; }
+    var name = prompt('给这 ' + ids.length + ' 位同学的分组起个名字（如：培优组、需面批）'); if (!name || !name.trim()) return;
+    (S.groups[c.id] = S.groups[c.id] || []).push({ id: uid(8), name: name.trim(), ids: ids }); save(); toast('已保存分组「' + name.trim() + '」，以后新建任务时可以一键选用');
+  } else if (a === 'ok') { var f = pick.done, r = pickIds(); pick = null; render(); f(r); return; }
+  else if (a === 'cancel') { var g = pick.cancel; pick = null; render(); if (g) g(); return; }
+  render();
+}
+function openGroups() {
+  var c = curClass(), gs = S.groups[c.id] || [];
+  openSheet('常用分组 · ' + c.name, '<div class="note">把经常一起处理的同学存成分组（如：培优组、需面批、上次没交）。新建任务时可以一键选用。</div><div class="group">' +
+    (gs.map(function (g, i) { return '<button class="item" data-act="one" data-i="' + i + '"><span>👥 ' + esc(g.name) + '</span><span class="r">' + g.ids.length + ' 人</span></button>'; }).join('') || '<div class="item" style="color:#8e8e93">还没有分组</div>') +
+    '<button class="item blue" data-act="add">＋ 新建分组</button></div>', {
+    add: function () { startPick('新建分组：点选同学', [], function (ids) { if (!ids.length) { openGroups(); return; } var n = prompt('分组名称'); if (n && n.trim()) { (S.groups[c.id] = S.groups[c.id] || []).push({ id: uid(8), name: n.trim(), ids: ids }); save(); } openGroups(); }, openGroups); },
+    one: function (b) {
+      var g = gs[+b.dataset.i];
+      openSheet('👥 ' + g.name, '<div class="note">' + esc(namesOf(c, g.ids)) + '</div><div class="group">' +
+        '<button class="item" data-act="edit">✏️ 调整成员</button><button class="item" data-act="ren">改名</button><button class="item danger" data-act="del">删除分组</button></div>', {
+        edit: function () { startPick('调整分组「' + g.name + '」', g.ids, function (ids) { if (ids.length) { g.ids = ids; save(); } openGroups(); }, openGroups); },
+        ren: function () { var n = prompt('分组名称', g.name); if (n && n.trim()) { g.name = n.trim(); save(); } openGroups(); },
+        del: function () { if (confirm('删除分组「' + g.name + '」？（不影响已有任务）')) { gs.splice(gs.indexOf(g), 1); save(); } openGroups(); }
+      }, { text: '返回', fn: openGroups });
+    }
+  });
 }
 
 /* ---------------- 未过名单 / 分享 ---------------- */
 function summaryText(c, ts) {
   var lines = ['【' + fmtDate(S.ui.date) + ' ' + c.name + '】'];
   ts.forEach(function (t) {
-    var p = progress(t), names = function (f) { return c.students.filter(f).map(function (s) { return s.name; }); };
+    var p = progress(t), names = function (f) { return members(t).filter(f).map(function (s) { return s.name; }); };
     if (t.kind === 'fix') {
       var no = names(function (s) { var r = rec(t, s.id); return !r || (r.s !== 'ok' && r.s !== 'ex'); });
-      lines.push(t.title + (t.date !== S.ui.date ? '（' + fmtDate(t.date) + '布置）' : '') + '：已过关 ' + p.ok + '/' + p.need + '，未过关 ' + no.length + ' 人' + (no.length ? '：\n' + no.join('、') : ' 🎉'));
+      lines.push(t.title + (t.only ? '（指定 ' + p.n + ' 人）' : '') + (t.date !== S.ui.date ? '（' + fmtDate(t.date) + '布置）' : '') + '：已过关 ' + p.ok + '/' + p.need + '，未过关 ' + no.length + ' 人' + (no.length ? '：\n' + no.join('、') : ' 🎉'));
     } else {
       var A = names(function (s) { var r = rec(t, s.id); return r && r.s === 'a'; }), L = names(function (s) { var r = rec(t, s.id); return r && r.s === 'l'; }), K = names(function (s) { var r = rec(t, s.id); return r && r.s === 'k'; });
       lines.push(t.title + '：应到 ' + p.n + ' 人，实到 ' + p.here + ' 人' + (A.length ? '\n缺席：' + A.join('、') : '') + (L.length ? '\n迟到：' + L.join('、') : '') + (K.length ? '\n请假：' + K.join('、') : ''));
@@ -13009,7 +13141,7 @@ function openList() {
     '<div class="btnrow"><button data-act="copy" class="on">复制文字</button><button data-act="share">分享…</button></div>';
   ts.forEach(function (t, i) {
     if (t.kind !== 'fix') return;
-    var left = c.seats.filter(Boolean).map(function (id) { return stuById(c, id); }).filter(function (s) { var r = rec(t, s.id); return !r || (r.s !== 'ok' && r.s !== 'ex'); });
+    var left = c.seats.filter(Boolean).map(function (id) { return stuById(c, id); }).filter(function (s) { var r = rec(t, s.id); return inTask(t, s.id) && (!r || (r.s !== 'ok' && r.s !== 'ex')); });
     html += '<div class="group"><div class="gt">' + (ts.length > 1 ? shortTag(t, i) + ' · ' : '') + esc(t.title) + ' 未过（点名字 = 过关）</div><div class="namelist">' +
       (left.map(function (s) { return '<button data-act="pass" data-t="' + t.id + '" data-s="' + s.id + '" class="' + stCls(t, rec(t, s.id)) + '">' + esc(s.name) + '</button>'; }).join('') || '全部过关 🎉') + '</div></div>';
   });
@@ -13034,6 +13166,7 @@ function openMore() {
     '<button class="item" data-act="swap">🔀 调座位<span class="r">点两个座位互换</span></button>' +
     '<button class="item" data-act="cols">▦ 每排座位数<span class="r">' + c.cols + ' 列</span></button>' +
     '<button class="item" data-act="flip">🔄 讲台位置<span class="r">' + (c.flip ? '在下（站讲台看）' : '在上（座位表）') + '</span></button>' +
+    '<button class="item" data-act="groups">👥 常用分组<span class="r">' + (S.groups[c.id] || []).length + ' 个</span></button>' +
     '<button class="item" data-act="sticker">🏷️ 二维码贴纸<span class="r">打印 / 存图</span></button>' +
     '<button class="item" data-act="rename">✏️ 班级改名</button></div>' +
     '<div class="group"><div class="gt">任务</div>' +
@@ -13053,7 +13186,7 @@ function openMore() {
     swap: function () { swapMode = true; swapFirst = null; closeSheet(); render(); },
     cols: function () { var v = prompt('每排几个座位（列数）？', c.cols); v = parseInt(v, 10); if (v >= 1 && v <= 14) { c.cols = v; normSeats(c); save(); render(); openMore(); } },
     flip: function () { c.flip = !c.flip; save(); render(); openMore(); },
-    sticker: openSticker,
+    sticker: openSticker, groups: openGroups,
     rename: function () { var v = prompt('班级名称', c.name); if (v && v.trim()) { c.name = v.trim(); save(); render(); openMore(); } },
     tasks: openTaskManager, csv: exportCSV,
     auto: function () { S.settings.autoPass = !S.settings.autoPass; save(); openMore(); },
@@ -13119,11 +13252,19 @@ function openTaskOne(t) {
   openSheet(t.title, '<div class="group">' +
     '<button class="item blue" data-act="go">👀 查看这个任务<span class="r">' + fmtDate(t.date, true) + '</span></button>' +
     '<button class="item" data-act="ren">✏️ 重命名</button>' +
+    '<button class="item" data-act="mem">👥 参与同学<span class="r">' + (t.only ? t.only.length + ' 人' : '全班') + '</span></button>' +
     '<button class="item" data-act="date">📅 修改日期</button>' +
     '<button class="item" data-act="arc">' + (t.archived ? '📤 取消归档' : '📦 归档（不再出现在任务栏）') + '</button>' +
     '<button class="item danger" data-act="del">🗑️ 删除任务</button></div>', {
     go: function () { t.archived = false; S.ui.date = t.date; S.ui.sel[t.classId] = [t.id]; save(); closeSheet(); render(); },
     ren: function () { var v = prompt('任务名称', t.title); if (v && v.trim()) { t.title = v.trim(); save(); render(); openTaskOne(t); } },
+    mem: function () {
+      var c = getClass(t.classId); S.ui.classId = c.id;
+      startPick('调整「' + t.title + '」的参与同学', t.only || c.students.map(function (s) { return s.id; }), function (ids) {
+        if (!ids.length) { toast('至少要选 1 人'); return; }
+        t.only = ids.length >= c.students.length ? undefined : ids; save(); render(); toast('「' + t.title + '」参与同学：' + (t.only ? t.only.length + ' 人' : '全班'));
+      });
+    },
     date: function () { var v = prompt('日期（格式 2026-12-10）', t.date); if (v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) { t.date = v.trim(); save(); render(); openTaskOne(t); } },
     arc: function () { t.archived = !t.archived; save(); render(); openTaskManager(); },
     del: function () { if (!confirm('删除「' + t.title + '」及其全部记录？')) return; S.tasks = S.tasks.filter(function (x) { return x !== t; }); save(); render(); openTaskManager(); }
@@ -13196,7 +13337,7 @@ function exportCSV() {
   if (!ts.length) { toast('还没有任务可以导出'); return; }
   var rows = [['学号', '姓名'].concat(ts.map(function (t) { return fmtDate(t.date) + ' ' + t.title; }))];
   c.students.forEach(function (s) {
-    rows.push([s.no, s.name].concat(ts.map(function (t) { var r = rec(t, s.id); return stLong(t, r) + (r && r.n ? '（' + r.n + '）' : ''); })));
+    rows.push([s.no, s.name].concat(ts.map(function (t) { if (!inTask(t, s.id)) return '—'; var r = rec(t, s.id); return stLong(t, r) + (r && r.n ? '（' + r.n + '）' : ''); })));
   });
   rows.push(['', '统计'].concat(ts.map(function (t) { var p = progress(t); return t.kind === 'fix' ? '过关 ' + p.ok + '/' + p.need : '实到 ' + p.here + '/' + p.n; })));
   var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
@@ -13227,6 +13368,7 @@ function openHelp() {
     '<p><b>3. 签到</b>：默认全员已到，<b>只点没来的人</b>（点一下 = 缺席，再点一下 = 恢复）。长按可以改成迟到 / 请假 / 加备注。</p>' +
     '<p><b>4. 订正过关</b>：点一下 = 过关；长按 = 打回 / 免做 / 备注。被打回过的格子是黄色的，并标出打回次数（↻1）；过关后格子上会标出是第几次订正过的（二订、三订）。已过关的格子再点一下，会弹出菜单，防止误触。</p>' +
     '<p><b>5. 一天同时过两项</b>：在任务栏<b>同时选中两个任务</b>（最多 2 个），每个座位格的下半部分会分成 A、B 两半，分别点即可；扫码时也会同时显示两项的按钮。</p>' +
+    '<p><b>只给部分同学过关</b>：新建任务时，在「参与同学」里选择「在座位图上选」「沿用某任务未完成的人」「粘贴名字」，或者直接选常用分组。不在名单里的同学，格子会变淡，点了不会记录；长按可以把他加入名单。之后也可以在「⋯ → 全部任务」里点开任务（或长按任务栏上的任务）来调整参与同学。</p>' +
     '<p><b>6. 扫码</b>：⋯ → 二维码贴纸，打印后贴在本子封面上。点「📷 扫码」，把本子对准取景框即可，同一本子 2.5 秒内重复扫只算一次。</p>' +
     '<p><b>7. 名单 / 分享</b>：生成「未过关名单」的文字，可以复制到微信；在名单里点名字也能直接记过关。</p>' +
     '<p><b>8. 撤销</b>：点错了随时点「↩︎ 撤销」，可以连续撤销多步。</p>' +
@@ -13286,7 +13428,8 @@ function onCode(txt) {
   if (f.c !== c) { lastHit = null; scanMsg = '这是「' + f.c.name + '」的 ' + f.s.name + '，当前是「' + c.name + '」。请先关闭扫码，切换班级后再扫。'; beep(false); renderScanCard(); return; }
   scanMsg = ''; haptic();
   var ts = selTasks(), auto = null;
-  if (ts.length === 1) {
+  if (ts.length === 1 && !inTask(ts[0], f.s.id)) auto = '⚠️ 不在本任务名单里';
+  else if (ts.length === 1) {
     var t = ts[0], r = rec(t, f.s.id);
     if (t.kind === 'att') { if (r && r.s !== 'p') { setRec(t, f.s.id, r.n ? { s: 'p', n: r.n } : null, { silent: true }); auto = '已改为「已到」'; } else auto = '已到'; }
     else if (S.settings.autoPass) {
@@ -13303,9 +13446,10 @@ function renderScanCard() {
   if (scanMsg && !lastHit) { card.innerHTML = '<div class="sc-name" style="font-size:18px;color:#ff3b30">⚠️</div><div class="sc-sub" style="color:#1c1c1e;font-size:15px">' + esc(scanMsg) + '</div><div class="sc-count">' + cnt + '</div>'; return; }
   if (!lastHit) { card.innerHTML = '<div class="sc-name" style="font-size:18px">把本子上的二维码对准取景框</div><div class="sc-sub">' + (ts.length === 1 && ts[0].kind === 'fix' ? (S.settings.autoPass ? '扫到就记「过关」，不过关可以点「打回」' : '扫到后再点按钮记录') : '扫到后点按钮记录') + '</div><div class="sc-count">' + cnt + '</div>'; return; }
   var s = stuById(c, lastHit.sid), html = '<div class="sc-name">' + esc(s.name) + '</div>';
-  html += '<div class="sc-sub">' + (lastHit.auto ? esc(lastHit.auto) + ' · ' : '') + ts.map(function (t, i) { return (ts.length > 1 ? shortTag(t, i) + '：' : '') + stLong(t, rec(t, s.id)); }).join('　') + '</div>';
+  html += '<div class="sc-sub">' + (lastHit.auto ? esc(lastHit.auto) + ' · ' : '') + ts.map(function (t, i) { return (ts.length > 1 ? shortTag(t, i) + '：' : '') + (inTask(t, s.id) ? stLong(t, rec(t, s.id)) : '不在名单'); }).join('　') + '</div>';
   ts.forEach(function (t, i) {
     var tg = ts.length > 1 ? shortTag(t, i) + ' ' : '';
+    if (!inTask(t, s.id)) { html += '<div class="btnrow" style="margin-bottom:6px"><button data-sact="join" data-i="' + i + '">' + tg + '＋ 加入名单</button>' + (t.kind === 'fix' ? '<button data-sact="joinok" data-i="' + i + '" class="ok">' + tg + '加入并过关</button>' : '') + '</div>'; return; }
     if (t.kind === 'fix') html += '<div class="btnrow" style="margin-bottom:6px"><button data-sact="ok" data-i="' + i + '" class="ok">' + tg + '过关</button><button data-sact="rej" data-i="' + i + '" class="warn">' + tg + '打回</button><button data-sact="ex" data-i="' + i + '">' + tg + '免做</button></div>';
     else html += '<div class="btnrow" style="margin-bottom:6px"><button data-sact="p" data-i="' + i + '" class="ok">' + tg + '已到</button><button data-sact="l" data-i="' + i + '" class="warn">' + tg + '迟到</button></div>';
   });
@@ -13317,6 +13461,7 @@ $('#scCard').addEventListener('click', function (e) {
   var a = b.dataset.sact; if (a === 'undo') { undo(); renderScanCard(); return; }
   if (!lastHit) return;
   var t = selTasks()[+b.dataset.i], sid = lastHit.sid, r = rec(t, sid); if (!t) return;
+  if (a === 'join' || a === 'joinok') { addToTask(t, sid); if (a === 'joinok') { scanN++; setRec(t, sid, { s: 'ok', r: (r && r.r) || 0, n: r && r.n }, { silent: true }); } else render(); lastHit.auto = null; renderScanCard(); return; }
   if (a === 'ok') { if (!(r && r.s === 'ok')) scanN++; setRec(t, sid, { s: 'ok', r: (r && r.r) || 0, n: r && r.n }, { silent: true }); }
   else if (a === 'rej') { if (r && r.s === 'ok') scanN--; setRec(t, sid, { s: '', r: ((r && r.r) || 0) + 1, n: r && r.n }, { silent: true }); }
   else if (a === 'ex') setRec(t, sid, { s: 'ex', r: (r && r.r) || 0, n: r && r.n }, { silent: true });
@@ -13349,6 +13494,7 @@ function bind() {
   st.addEventListener('pointerup', onUp); st.addEventListener('pointercancel', cancelPress);
   st.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   st.addEventListener('click', function (e) { if (e.target.id === 'hintRoster') openRoster(); if (e.target.id === 'hintDemo') loadDemo(); });
+  $('#stats').addEventListener('click', function (e) { var b = e.target.closest('[data-pk]'); if (b && pick) pickAction(b.dataset.pk); });
   $('#stats').addEventListener('click', function (e) { if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; render(); toast('座位已保存'); } });
   $('#btnScan').addEventListener('click', openScanner);
   $('#btnList').addEventListener('click', openList);
