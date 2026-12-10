@@ -36,7 +36,22 @@ input,textarea,select{font:inherit;-webkit-user-select:text;user-select:text}
 .seg button{flex:1;min-width:64px;padding:6px 8px;border-radius:7px;font-weight:600;font-size:14px;white-space:nowrap;color:#3a3a3c}
 .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);color:#000}
 .iconbtn{width:36px;height:34px;border-radius:9px;background:#e3e3e8;font-size:18px;font-weight:700;flex:none}
-.row2{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:6px}
+.row2{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;margin-top:6px}
+.row2 .viewbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--accent);background:#e8f2ff;padding:5px 10px;border-radius:8px}
+/* 列表视图 */
+.list{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.lsec{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--sub);margin:8px 4px 0}
+.lsec:first-child{margin-top:0}
+.lrow{display:flex;align-items:center;gap:6px;background:#fff;border-radius:10px;min-height:46px;padding:6px 8px;border:1.5px solid transparent}
+.lrow .lno{font-size:11px;color:var(--sub);min-width:16px}
+.lrow .ln{flex:1;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .lp{flex:none;min-width:34px;text-align:center;font-size:13px;font-weight:700;padding:5px 6px;border-radius:8px;background:#f2f2f7;color:#8e8e93}
+.lrow .lp.s-ok,.lrow .lp.s-a,.lrow .lp.s-l,.lrow .lp.s-k{color:#fff}
+.lrow .lp.s-rej{color:#b86a00;border:0!important}
+.lrow .lp.out{background:transparent;color:#d1d1d6}
+.lrow.picked{background:var(--accent);color:#fff}
+.lrow.picked .lno,.lrow.picked .lp{color:#fff;background:transparent}
+.lrow.flash{animation:flash .9s ease}
 .row2 button{padding:4px 12px;border-radius:8px;font-size:15px}
 #dateLabel{font-weight:600;min-width:150px}
 #dateLabel.today::after{content:" · 今天";color:var(--accent);font-weight:500}
@@ -51,7 +66,7 @@ input,textarea,select{font:inherit;-webkit-user-select:text;user-select:text}
 .chip.add{border-style:dashed;color:var(--accent);font-weight:600}
 
 /* ---------- 主体 ---------- */
-main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 6px 12px}
+main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 4px 12px}
 .stats{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 8px}
 .stat{flex:1;min-width:140px;background:#fff;border-radius:10px;padding:7px 10px;font-size:13px;color:#3a3a3c}
 .stat b{font-size:17px;color:#000}
@@ -60,11 +75,12 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 6px 12px}
 .stat .bar i{display:block;height:100%;background:var(--ok);border-radius:3px}
 .podium{text-align:center;font-size:12px;color:var(--sub);margin:2px 0 6px;letter-spacing:6px}
 .podium span{display:inline-block;background:#e5e5ea;border-radius:6px;padding:2px 26px}
-.grid{display:grid;gap:4px}
+.grid{display:grid;gap:3px}
 .cell{position:relative;background:var(--card);border-radius:8px;min-height:50px;display:flex;flex-direction:column;overflow:hidden;border:1.5px solid transparent}
 .cell.empty{background:transparent;border:1.5px dashed #d8d8dd}
-.cell .nm{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;font-weight:600;padding:3px 1px;line-height:1.1;word-break:break-all}
-.cell .nm.long{font-size:12px}
+.cell .nm{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:15px;font-weight:600;padding:3px 0;line-height:1.15;white-space:nowrap;overflow:hidden;letter-spacing:0}
+.cell .nm.two{flex-direction:column;line-height:1.12}
+.cell .nm.two span{display:block;white-space:nowrap}
 .cell .badge{position:absolute;top:1px;right:2px;font-size:10px;font-weight:700;color:var(--sub)}
 .cell.swapsel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .cell.flash{animation:flash .9s ease}
@@ -189,6 +205,7 @@ pre.share{white-space:pre-wrap;word-break:break-all;background:#fff;border-radiu
       <button id="datePrev" aria-label="前一天">‹</button>
       <button id="dateLabel"></button>
       <button id="dateNext" aria-label="后一天">›</button>
+      <button id="viewBtn" class="viewbtn">☰ 列表</button>
     </div>
     <div class="chips" id="chips"></div>
   </header>
@@ -12791,6 +12808,7 @@ function render() {
     return '<button data-cid="' + k.id + '" class="' + (k.id === c.id ? 'on' : '') + '">' + esc(k.name) + '</button>'; }).join('');
   // 日期
   var dl = $('#dateLabel'); dl.textContent = fmtDate(S.ui.date, true); dl.className = S.ui.date === today() ? 'today' : '';
+  $('#viewBtn').textContent = S.ui.view === 'list' ? '▦ 座位' : '☰ 列表';
   // 任务条
   var vt = viewTasks(), sel = selIds();
   $('#chips').innerHTML = vt.map(function (t) {
@@ -12825,26 +12843,29 @@ function render() {
     st.innerHTML = '<div class="hint">「' + esc(c.name) + '」还没有学生名单<br><button id="hintRoster">＋ 导入名单</button>　或　<button id="hintDemo">载入 48 人示例</button></div>';
     return;
   }
+  if (S.ui.view === 'list' && !swapMode) { st.innerHTML = renderList(c, ts); return; }
+  // 按屏幕宽度算出每格宽度，用来自动调整名字字号
+  var cellW = (($('#main').clientWidth || 380) - 8 - (c.cols - 1) * 3) / c.cols - 3;
   var seats = c.flip ? c.seats.slice().reverse() : c.seats;
   var html = '<div class="grid" style="grid-template-columns:repeat(' + c.cols + ',minmax(0,1fr))">';
   seats.forEach(function (sid) {
     if (!sid) { html += '<div class="cell empty" data-empty="1" data-pos="' + c.seats.indexOf(sid) + '"></div>'; return; }
-    var s = stuById(c, sid), nm = esc(s.name), lc = s.name.length > 3 ? ' long' : '';
+    var s = stuById(c, sid), nmH = nameHtml(s.name, cellW);
     var sw = swapFirst === sid ? ' swapsel' : '';
     if (pick) {
-      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '"><span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span><div class="nm' + lc + '">' + nm + '</div></div>';
+      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '"><span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span>' + nmH + '</div>';
     } else if (ts.length === 1) {
       var t = ts[0], r = rec(t, sid), b = stShort(t, r), inn = inTask(t, sid);
       if ((t.kind === 'att' && b === '到') || !inn) b = '';
-      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '"><span class="badge">' + b + '</span><div class="nm' + lc + '">' + nm + '</div></div>';
+      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '"><span class="badge">' + b + '</span>' + nmH + '</div>';
     } else if (ts.length === 2) {
-      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '"><div class="nm' + lc + '">' + nm + '</div><div class="halves">' +
+      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '">' + nmH + '<div class="halves">' +
         ts.map(function (t, i) { var r = rec(t, sid), b = stMini(t, r);
           if (!inTask(t, sid)) return '<div class="half out" data-ti="' + i + '">—</div>';
           return '<div class="half ' + stCls(t, r) + '" data-ti="' + i + '">' + (b || shortTag(t, i)) + '</div>'; }).join('') +
         '</div></div>';
     } else {
-      html += '<div class="cell' + sw + '" data-sid="' + sid + '"><div class="nm' + lc + '">' + nm + '</div></div>';
+      html += '<div class="cell' + sw + '" data-sid="' + sid + '">' + nmH + '</div>';
     }
   });
   html += '</div>';
@@ -12855,8 +12876,61 @@ function render() {
   else { st.querySelectorAll('.cell').forEach(function (el, k) { el.dataset.pos = k; }); }
 }
 function flashCell(sid) {
-  var el = document.querySelector('.cell[data-sid="' + sid + '"]'); if (!el) return;
+  var el = document.querySelector('.cell[data-sid="' + sid + '"], .lrow[data-sid="' + sid + '"]'); if (!el) return;
   el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+
+/* ---------------- 名字自适应：3 个字以内一定一行；4 个字以上放不下就均匀分两行 ---------------- */
+function nameHtml(name, cellW) {
+  var n = name.length, avail = cellW - 3, fs = Math.min(17, avail / n);
+  if (n <= 3 || fs >= 12) return '<div class="nm" style="font-size:' + Math.max(fs, 10).toFixed(1) + 'px">' + esc(name) + '</div>';
+  var k = name.indexOf('·'), a, b;
+  if (k > 0 && k < n - 1) { a = name.slice(0, k + 1); b = name.slice(k + 1); } else { var h = Math.ceil(n / 2); a = name.slice(0, h); b = name.slice(h); }
+  var fs2 = Math.min(15, avail * 0.96 / Math.max(a.length, b.length));
+  return '<div class="nm two" style="font-size:' + Math.max(fs2, 8).toFixed(1) + 'px"><span>' + esc(a) + '</span><span>' + esc(b) + '</span></div>';
+}
+
+/* ---------------- 列表视图：按状态排序，没完成的在最前面 ---------------- */
+function unfinished(t, sid) { if (!inTask(t, sid)) return false; var r = rec(t, sid); return t.kind === 'fix' ? !r || (r.s !== 'ok' && r.s !== 'ex') : !!(r && r.s !== 'p'); }
+function listGroups(c, ts) {
+  var stu = c.students.slice();
+  if (pick) return [{ title: '点名字选择 / 取消', items: stu }];
+  if (!ts.length) return [{ title: '全班 ' + stu.length + ' 人 · 长按可看个人记录', items: stu }];
+  var G = function (title, f) { return { title: title, items: stu.filter(f) }; };
+  if (ts.length === 1) {
+    var t = ts[0], R = function (s) { return rec(t, s.id); }, I = function (s) { return inTask(t, s.id); };
+    if (t.kind === 'fix') return [
+      G('被打回 · 未过', function (s) { var r = R(s); return I(s) && r && r.s !== 'ok' && r.s !== 'ex' && r.r > 0; }),
+      G('未过', function (s) { var r = R(s); return I(s) && (!r || (r.s !== 'ok' && r.s !== 'ex' && !(r.r > 0))); }),
+      G('已过关', function (s) { var r = R(s); return I(s) && r && r.s === 'ok'; }),
+      G('免做', function (s) { var r = R(s); return I(s) && r && r.s === 'ex'; })];
+    var st = function (s) { var r = R(s); return r ? r.s : 'p'; };
+    return [G('缺席', function (s) { return I(s) && st(s) === 'a'; }), G('迟到', function (s) { return I(s) && st(s) === 'l'; }),
+      G('请假', function (s) { return I(s) && st(s) === 'k'; }), G('已到', function (s) { return I(s) && st(s) === 'p'; })];
+  }
+  var any = function (s) { return ts.some(function (t) { return inTask(t, s.id); }); };
+  var cnt = function (s) { return ts.filter(function (t) { return unfinished(t, s.id); }).length; };
+  return [G('两项都没完成', function (s) { return any(s) && cnt(s) === 2; }), G('还差一项', function (s) { return any(s) && cnt(s) === 1; }),
+    G('都已完成', function (s) { return any(s) && cnt(s) === 0; })];
+}
+function renderList(c, ts) {
+  var html = '<div class="list">';
+  listGroups(c, ts).forEach(function (g) {
+    if (!g.items.length) return;
+    html += '<div class="lsec">' + esc(g.title) + ' · ' + g.items.length + ' 人</div>';
+    g.items.forEach(function (s) {
+      var no = s.no ? '<span class="lno">' + esc(s.no) + '</span>' : '';
+      if (pick || !ts.length) { html += '<div class="lrow' + (pick && pick.set[s.id] ? ' picked' : '') + '" data-sid="' + s.id + '">' + no + '<span class="ln">' + esc(s.name) + '</span>' + (pick && pick.set[s.id] ? '<span class="lp">✓</span>' : '') + '</div>'; return; }
+      var pills = ts.map(function (t, i) {
+        var tag = ts.length > 1 ? shortTag(t, i) + ' ' : '';
+        if (!inTask(t, s.id)) return '<span class="lp out" data-ti="' + i + '">' + tag + '—</span>';
+        var r = rec(t, s.id), txt = t.kind === 'att' ? stShort(t, r) : (r && r.s === 'ok' ? stShort(t, r) : r && r.s === 'ex' ? '免' : r && r.r > 0 ? '↻' + r.r : '未过');
+        return '<span class="lp ' + stCls(t, r) + '" data-ti="' + i + '">' + tag + txt + '</span>';
+      }).join('');
+      html += '<div class="lrow" data-sid="' + s.id + '">' + no + '<span class="ln">' + esc(s.name) + '</span>' + pills + '</div>';
+    });
+  });
+  return html + '</div>';
 }
 
 /* ---------------- 提示条 ---------------- */
@@ -12871,8 +12945,8 @@ function toast(msg, withUndo) {
 /* ---------------- 座位格：点按 / 长按 ---------------- */
 var press = null;
 function onDown(e) {
-  var cell = e.target.closest('.cell'); if (!cell) return;
-  var half = e.target.closest('.half');
+  var cell = e.target.closest('.cell, .lrow'); if (!cell) return;
+  var half = e.target.closest('[data-ti]');
   press = { cell: cell, half: half, x: e.clientX, y: e.clientY, long: false };
   press.timer = setTimeout(function () { if (!press) return; press.long = true; haptic(); onLong(press); }, 480);
 }
@@ -13369,6 +13443,7 @@ function openHelp() {
     '<p><b>4. 订正过关</b>：点一下 = 过关；长按 = 打回 / 免做 / 备注。被打回过的格子是黄色的，并标出打回次数（↻1）；过关后格子上会标出是第几次订正过的（二订、三订）。已过关的格子再点一下，会弹出菜单，防止误触。</p>' +
     '<p><b>5. 一天同时过两项</b>：在任务栏<b>同时选中两个任务</b>（最多 2 个），每个座位格的下半部分会分成 A、B 两半，分别点即可；扫码时也会同时显示两项的按钮。</p>' +
     '<p><b>只给部分同学过关</b>：新建任务时，在「参与同学」里选择「在座位图上选」「沿用某任务未完成的人」「粘贴名字」，或者直接选常用分组。不在名单里的同学，格子会变淡，点了不会记录；长按可以把他加入名单。之后也可以在「⋯ → 全部任务」里点开任务（或长按任务栏上的任务）来调整参与同学。</p>' +
+    '<p><b>列表视图</b>：点日期右边的「☰ 列表」，按状态分组显示：没过 / 缺席的在最前面，已完成的在后面。点按、长按的用法和座位图一样；点「▦ 座位」切回座位图。</p>' +
     '<p><b>6. 扫码</b>：⋯ → 二维码贴纸，打印后贴在本子封面上。点「📷 扫码」，把本子对准取景框即可，同一本子 2.5 秒内重复扫只算一次。</p>' +
     '<p><b>7. 名单 / 分享</b>：生成「未过关名单」的文字，可以复制到微信；在名单里点名字也能直接记过关。</p>' +
     '<p><b>8. 撤销</b>：点错了随时点「↩︎ 撤销」，可以连续撤销多步。</p>' +
@@ -13496,6 +13571,8 @@ function bind() {
   st.addEventListener('click', function (e) { if (e.target.id === 'hintRoster') openRoster(); if (e.target.id === 'hintDemo') loadDemo(); });
   $('#stats').addEventListener('click', function (e) { var b = e.target.closest('[data-pk]'); if (b && pick) pickAction(b.dataset.pk); });
   $('#stats').addEventListener('click', function (e) { if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; render(); toast('座位已保存'); } });
+  $('#viewBtn').addEventListener('click', function () { S.ui.view = S.ui.view === 'list' ? 'grid' : 'list'; save(); render(); $('#main').scrollTop = 0; });
+  var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(render, 120); });
   $('#btnScan').addEventListener('click', openScanner);
   $('#btnList').addEventListener('click', openList);
   $('#btnUndo').addEventListener('click', undo);

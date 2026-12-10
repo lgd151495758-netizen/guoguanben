@@ -1,5 +1,5 @@
-// 离线缓存：版本 ff26f07c09
-const CACHE = 'ggb-ff26f07c09';
+// 离线缓存：版本 21b8ece2e8
+const CACHE = 'ggb-21b8ece2e8';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
