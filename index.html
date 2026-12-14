@@ -94,6 +94,12 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 4px 12px}
 .cell.tier-C{background:#fef3c7!important;border-color:#f59e0b!important;color:#78350f}
 .cell.tier-C .badge{color:#b45309}
 .cell.swapsel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.cell.drag-src{opacity:.26;border:1.5px dashed var(--accent)!important;background:#e8f2ff!important}
+.cell.drag-over{border:2px solid var(--accent)!important;background:#dbeafe!important;transform:scale(1.04);transition:transform .08s}
+.drag-ghost{position:fixed;left:0;top:0;z-index:95;pointer-events:none;border-radius:9px;background:#fff;border:2px solid var(--accent);box-shadow:0 10px 24px rgba(10,132,255,.32);display:flex;align-items:center;justify-content:center;font-weight:700;color:#000;opacity:.95;will-change:transform}
+.swapping .grid,.swapping .cell{touch-action:none}
+.swapping .bottom,.swapping .chips,.swapping .row2{opacity:.35;pointer-events:none}
+.swapping .seg{pointer-events:none}
 .cell.flash{animation:flash .9s ease}
 @keyframes flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 /* 单任务：整格着色 */
@@ -12713,7 +12719,9 @@ function normSeats(c) {
   c.seats = c.seats.map(function (x) { if (x && ids[x] && !seen[x]) { seen[x] = 1; return x; } return null; });
   c.students.forEach(function (s) { if (!seen[s.id]) { var k = c.seats.indexOf(null); if (k < 0) c.seats.push(s.id); else c.seats[k] = s.id; seen[s.id] = 1; } });
   var cols = Math.max(1, c.cols | 0);
-  while (c.seats.length > cols && c.seats.length - cols >= 0 && c.seats.slice(-cols).every(function (x) { return !x; }) && c.seats.length > c.students.length) c.seats.splice(-cols, cols);
+  if (!swapMode) {
+    while (c.seats.length > cols && c.seats.length - cols >= 0 && c.seats.slice(-cols).every(function (x) { return !x; }) && c.seats.length > c.students.length) c.seats.splice(-cols, cols);
+  }
   while (c.seats.length % cols) c.seats.push(null);
 }
 
@@ -12855,9 +12863,15 @@ function render() {
     }
     return '<div class="stat">📍' + esc(t.title) + '　实到 <b>' + p.here + '</b>/' + p.n +
       '<br>缺席 ' + p.a + '　迟到 ' + p.l + '　请假 ' + p.k + '</div>';
-  }).join('') + (swapMode ? '<div class="stat" style="background:#e8f2ff">🔀 调座位模式：依次点两个座位互换。<button id="swapDone" style="color:#0a84ff;font-weight:700">完成</button></div>' : '');
+  }).join('');
   document.body.classList.toggle('picking', !!pick);
   document.body.classList.toggle('tiering', !!tierMode);
+  document.body.classList.toggle('swapping', !!swapMode);
+  if (swapMode) {
+    $('#stats').innerHTML = '<div class="stat pickbar"><div><b>🔀 拖动排座位</b></div>' +
+      '<div style="margin:4px 0 8px">直接<b>按住姓名拖动</b>到目标座位松手即可互换（也支持点两下互换）</div>' +
+      '<div class="btnrow mini" style="margin:0"><button id="swapAddRow">＋ 加空排</button><button id="swapFlip">🔄 讲台上下</button><button id="swapDone" class="on">✓ 完成</button></div></div>';
+  }
   if (tierMode) {
     var tc = tierCounts(c);
     $('#stats').innerHTML = '<div class="stat pickbar"><div><b>🎯 分层录入（A / B / C）</b></div>' +
@@ -12980,17 +12994,83 @@ function toast(msg, withUndo) {
   toastTimer = setTimeout(function () { t.classList.remove('show'); }, withUndo ? 4000 : 2600);
 }
 
-/* ---------------- 座位格：点按 / 长按 ---------------- */
-var press = null;
+/* ---------------- 座位格：点按 / 长按 / 拖动排座 ---------------- */
+var press = null, drag = null;
+function clearDrag() {
+  if (!drag) return;
+  if (drag.ghost) drag.ghost.remove();
+  if (drag.srcEl) drag.srcEl.classList.remove('drag-src');
+  if (drag.overEl) drag.overEl.classList.remove('drag-over');
+  drag = null;
+}
 function onDown(e) {
   var cell = e.target.closest('.cell, .lrow'); if (!cell) return;
+  if (swapMode && cell.classList.contains('cell')) {
+    clearDrag();
+    var pos = +cell.dataset.pos, sid = cell.dataset.sid || null;
+    drag = { pid: e.pointerId, srcEl: cell, srcPos: pos, sid: sid, x: e.clientX, y: e.clientY, active: false, ghost: null, overEl: null, overPos: pos, w: 0, h: 0 };
+    return;
+  }
   var half = e.target.closest('[data-ti]');
   press = { cell: cell, half: half, x: e.clientX, y: e.clientY, long: false };
   press.timer = setTimeout(function () { if (!press) return; press.long = true; haptic(); onLong(press); }, 480);
 }
-function onMove(e) { if (press && (Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10)) cancelPress(); }
-function cancelPress() { if (press) { clearTimeout(press.timer); press = null; } }
+function onMove(e) {
+  if (drag && e.pointerId === drag.pid) {
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.active) {
+      if (!drag.sid || Math.hypot(dx, dy) < 6) return;
+      drag.active = true;
+      swapFirst = null;
+      var r = drag.srcEl.getBoundingClientRect();
+      drag.w = r.width; drag.h = r.height;
+      var g = document.createElement('div');
+      g.className = 'drag-ghost';
+      g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+      var st = stuById(curClass(), drag.sid);
+      g.innerHTML = nameHtml(st ? st.name : '', r.width);
+      document.body.appendChild(g);
+      drag.ghost = g;
+      drag.srcEl.classList.add('drag-src');
+      haptic();
+    }
+    e.preventDefault();
+    drag.ghost.style.transform = 'translate3d(' + (e.clientX - drag.w / 2).toFixed(1) + 'px,' + (e.clientY - drag.h * 0.72).toFixed(1) + 'px,0) scale(1.08)';
+    var hit = document.elementFromPoint(e.clientX, e.clientY);
+    var target = hit ? hit.closest('.cell') : null;
+    if (target !== drag.overEl) {
+      if (drag.overEl) drag.overEl.classList.remove('drag-over');
+      drag.overEl = (target && target !== drag.srcEl) ? target : null;
+      if (drag.overEl) { drag.overEl.classList.add('drag-over'); drag.overPos = +drag.overEl.dataset.pos; }
+      else drag.overPos = drag.srcPos;
+    }
+    var mn = $('#main');
+    if (mn) {
+      var mr = mn.getBoundingClientRect();
+      if (e.clientY < mr.top + 36) mn.scrollTop -= 12;
+      else if (e.clientY > mr.bottom - 36) mn.scrollTop += 12;
+    }
+    return;
+  }
+  if (press && (Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10)) cancelPress();
+}
+function cancelPress() { if (press) { clearTimeout(press.timer); press = null; } clearDrag(); }
 function onUp(e) {
+  if (drag && e.pointerId === drag.pid) {
+    var d = drag;
+    clearDrag();
+    e.preventDefault();
+    var c = curClass();
+    if (d.active) {
+      if (d.overPos >= 0 && d.overPos !== d.srcPos) {
+        var tmp = c.seats[d.srcPos]; c.seats[d.srcPos] = c.seats[d.overPos]; c.seats[d.overPos] = tmp;
+        save(); render(); if (d.sid) flashCell(d.sid); haptic();
+      }
+      return;
+    }
+    doSwap(c, d.srcPos);
+    return;
+  }
   if (!press) return; var p = press; clearTimeout(p.timer); press = null;
   if (p.long) return; e.preventDefault(); onTap(p);
 }
@@ -13294,7 +13374,7 @@ function openMore() {
   var html =
     '<div class="group"><div class="gt">' + esc(c.name) + '（' + c.students.length + ' 人）</div>' +
     '<button class="item" data-act="roster">👥 编辑名单<span class="r">粘贴 / 修改</span></button>' +
-    '<button class="item" data-act="swap">🔀 调座位<span class="r">点两个座位互换</span></button>' +
+    '<button class="item" data-act="swap">🔀 拖动排座位<span class="r">按住拖动 / 点换</span></button>' +
     '<button class="item" data-act="tier">🎯 分层设置（A/B/C）<span class="r">' + tierSummary + '</span></button>' +
     '<button class="item blue" data-act="handout">🖨️ 导出分层座位（印讲义用）<span class="r">短码 / JSON</span></button>' +
     '<button class="item" data-act="cols">▦ 每排座位数<span class="r">' + c.cols + ' 列</span></button>' +
@@ -13681,8 +13761,11 @@ function bind() {
     toggleSel(b.dataset.tid);
   });
   var st = $('#stage');
-  st.addEventListener('pointerdown', onDown); st.addEventListener('pointermove', onMove);
-  st.addEventListener('pointerup', onUp); st.addEventListener('pointercancel', cancelPress);
+  st.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', cancelPress);
+  st.addEventListener('touchmove', function (e) { if (swapMode && drag) e.preventDefault(); }, { passive: false });
   st.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   st.addEventListener('click', function (e) { if (e.target.id === 'hintRoster') openRoster(); if (e.target.id === 'hintDemo') loadDemo(); });
   $('#stats').addEventListener('click', function (e) { var b = e.target.closest('[data-pk]'); if (b && pick) pickAction(b.dataset.pk); });
@@ -13693,7 +13776,11 @@ function bind() {
     else if (v === 'export') { tierMode = false; render(); openExportHandout(); }
     else { tierBrush = v; render(); }
   });
-  $('#stats').addEventListener('click', function (e) { if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; render(); toast('座位已保存'); } });
+  $('#stats').addEventListener('click', function (e) {
+    if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; clearDrag(); normSeats(curClass()); save(); render(); toast('座位已保存'); }
+    else if (e.target.id === 'swapAddRow') { var c = curClass(); for (var k = 0; k < c.cols; k++) c.seats.push(null); save(); render(); }
+    else if (e.target.id === 'swapFlip') { var c = curClass(); c.flip = !c.flip; save(); render(); }
+  });
   $('#viewBtn').addEventListener('click', function () { S.ui.view = S.ui.view === 'list' ? 'grid' : 'list'; save(); render(); $('#main').scrollTop = 0; });
   var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(render, 120); });
   $('#btnScan').addEventListener('click', openScanner);
