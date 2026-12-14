@@ -12881,7 +12881,7 @@ function render() {
       '<button data-tb="B" class="' + (tierBrush === 'B' ? 'tb' : '') + '">B 组</button>' +
       '<button data-tb="C" class="' + (tierBrush === 'C' ? 'tc' : '') + '">C 组</button>' +
       '<button data-tb="" class="' + (tierBrush === '' ? 'tx' : '') + '">清除</button></div>' +
-      '<div class="btnrow mini" style="margin:0"><button data-tb="export">📤 导出印讲义</button><button data-tb="done" class="on">✓ 完成</button></div></div>';
+      '<div class="btnrow mini" style="margin:0"><button data-tb="cloud">☁️ 同步到电脑</button><button data-tb="done" class="on">✓ 完成</button></div></div>';
   }
   if (pick) $('#stats').innerHTML = '<div class="stat pickbar"><div><b>👥 ' + esc(pick.title) + '</b></div><div style="margin:4px 0 8px">点座位选择 / 取消，已选 <b>' + pickIds().length + '</b> / ' + c.students.length + ' 人</div>' +
     '<div class="btnrow mini"><button data-pk="all">全选</button><button data-pk="none">清空</button><button data-pk="inv">反选</button><button data-pk="grp">存为分组</button></div>' +
@@ -12900,24 +12900,23 @@ function render() {
   seats.forEach(function (sid) {
     if (!sid) { html += '<div class="cell empty" data-empty="1" data-pos="' + c.seats.indexOf(sid) + '"></div>'; return; }
     var s = stuById(c, sid), nmH = nameHtml(s.name, cellW);
-    var tb = s.tier ? '<span class="tbadge t-' + s.tier + '">' + s.tier + '</span>' : '';
     var sw = swapFirst === sid ? ' swapsel' : '';
     if (tierMode) {
       html += '<div class="cell' + (s.tier ? ' tier-' + s.tier : '') + '" data-sid="' + sid + '"><span class="badge">' + (s.tier || '') + '</span>' + nmH + '</div>';
     } else if (pick) {
-      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '">' + tb + '<span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span>' + nmH + '</div>';
+      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '"><span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span>' + nmH + '</div>';
     } else if (ts.length === 1) {
       var t = ts[0], r = rec(t, sid), b = stShort(t, r), inn = inTask(t, sid);
       if ((t.kind === 'att' && b === '到') || !inn) b = '';
-      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '">' + tb + '<span class="badge">' + b + '</span>' + nmH + '</div>';
+      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '"><span class="badge">' + b + '</span>' + nmH + '</div>';
     } else if (ts.length === 2) {
-      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '">' + tb + nmH + '<div class="halves">' +
+      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '">' + nmH + '<div class="halves">' +
         ts.map(function (t, i) { var r = rec(t, sid), b = stMini(t, r);
           if (!inTask(t, sid)) return '<div class="half out" data-ti="' + i + '">—</div>';
           return '<div class="half ' + stCls(t, r) + '" data-ti="' + i + '">' + (b || shortTag(t, i)) + '</div>'; }).join('') +
         '</div></div>';
     } else {
-      html += '<div class="cell' + sw + '" data-sid="' + sid + '">' + tb + nmH + '</div>';
+      html += '<div class="cell' + sw + '" data-sid="' + sid + '">' + nmH + '</div>';
     }
   });
   html += '</div>';
@@ -13189,7 +13188,7 @@ function openStudentSheet(sid) {
     return '<button data-act="stier" data-v="' + x[0] + '" class="' + ((s.tier || '') === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
   }).join('') + '</div>';
   openSheet(s.name + (s.no ? '（' + s.no + '）' : ''), tierBtns + '<div class="group">' + (rows || '<div class="item">还没有任何记录</div>') + '</div>', {
-    stier: function (b) { s.tier = b.dataset.v || ''; save(); render(); openStudentSheet(sid); }
+    stier: function (b) { s.tier = b.dataset.v || ''; save(); scheduleCloudSync(); render(); openStudentSheet(sid); }
   });
 }
 
@@ -13371,12 +13370,14 @@ function copyText(text) {
 function openMore() {
   var c = curClass(), days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null, tc = tierCounts(c);
   var tierSummary = (tc.A + tc.B + tc.C) ? ('A:' + tc.A + ' B:' + tc.B + ' C:' + tc.C) : '未设置';
+  var cl = S.settings.cloud || {};
+  var cloudStatus = (cl.gistId && cl.token) ? (cl.pending ? '待同步' : '已自动同步') : '扫码配对';
   var html =
     '<div class="group"><div class="gt">' + esc(c.name) + '（' + c.students.length + ' 人）</div>' +
     '<button class="item" data-act="roster">👥 编辑名单<span class="r">粘贴 / 修改</span></button>' +
     '<button class="item" data-act="swap">🔀 拖动排座位<span class="r">按住拖动 / 点换</span></button>' +
     '<button class="item" data-act="tier">🎯 分层设置（A/B/C）<span class="r">' + tierSummary + '</span></button>' +
-    '<button class="item blue" data-act="handout">🖨️ 导出分层座位（印讲义用）<span class="r">短码 / JSON</span></button>' +
+    '<button class="item blue" data-act="cloud">☁️ 云同步（连电脑印制台）<span class="r">' + cloudStatus + '</span></button>' +
     '<button class="item" data-act="cols">▦ 每排座位数<span class="r">' + c.cols + ' 列</span></button>' +
     '<button class="item" data-act="flip">🔄 讲台位置<span class="r">' + (c.flip ? '在下（站讲台看）' : '在上（座位表）') + '</span></button>' +
     '<button class="item" data-act="groups">👥 常用分组<span class="r">' + (S.groups[c.id] || []).length + ' 个</span></button>' +
@@ -13398,11 +13399,11 @@ function openMore() {
     roster: openRoster,
     swap: function () { swapMode = true; swapFirst = null; tierMode = false; closeSheet(); render(); },
     tier: function () { tierMode = true; swapMode = false; swapFirst = null; closeSheet(); render(); $('#main').scrollTop = 0; },
-    handout: openExportHandout,
-    cols: function () { var v = prompt('每排几个座位（列数）？', c.cols); v = parseInt(v, 10); if (v >= 1 && v <= 14) { c.cols = v; normSeats(c); save(); render(); openMore(); } },
-    flip: function () { c.flip = !c.flip; save(); render(); openMore(); },
+    cloud: openCloudSync,
+    cols: function () { var v = prompt('每排几个座位（列数）？', c.cols); v = parseInt(v, 10); if (v >= 1 && v <= 14) { c.cols = v; normSeats(c); save(); scheduleCloudSync(); render(); openMore(); } },
+    flip: function () { c.flip = !c.flip; save(); scheduleCloudSync(); render(); openMore(); },
     sticker: openSticker, groups: openGroups,
-    rename: function () { var v = prompt('班级名称', c.name); if (v && v.trim()) { c.name = v.trim(); save(); render(); openMore(); } },
+    rename: function () { var v = prompt('班级名称', c.name); if (v && v.trim()) { c.name = v.trim(); save(); scheduleCloudSync(); render(); openMore(); } },
     tasks: openTaskManager, csv: exportCSV,
     auto: function () { S.settings.autoPass = !S.settings.autoPass; save(); openMore(); },
     sound: function () { S.settings.sound = !S.settings.sound; save(); openMore(); },
@@ -13444,12 +13445,12 @@ function openRoster() {
   openSheet(c.name + ' 名单', '<div class="note">每行一个学生。可以直接从 Excel 复制「学号＋姓名」两列粘贴进来，学号可省略。<br>第一次导入时，会按名单顺序从讲台前排开始排座位（每排 ' + c.cols + ' 人）。之后改名单，原有学生的记录和座位都会保留。</div>' +
     '<div class="group"><textarea class="big" id="rosterTa" placeholder="例：\n01 张三\n02 李四\n王五"></textarea></div>' +
     '<div class="btnrow"><button data-act="reseat">按名单顺序重排座位</button></div>', {
-    reseat: function () { var list = parseRoster($('#rosterTa').value); if (!confirm('按名单顺序重新排座位？')) return; applyRoster(c, list); c.seats = c.students.map(function (s) { return s.id; }); normSeats(c); save(); closeSheet(); render(); }
+    reseat: function () { var list = parseRoster($('#rosterTa').value); if (!confirm('按名单顺序重新排座位？')) return; applyRoster(c, list); c.seats = c.students.map(function (s) { return s.id; }); normSeats(c); save(); scheduleCloudSync(); closeSheet(); render(); }
   }, { text: '保存', fn: function () {
     var list = parseRoster($('#rosterTa').value);
     var removed = c.students.filter(function (s) { return !list.some(function (x) { return x.name === s.name; }); });
     if (removed.length && !confirm('将移除 ' + removed.length + ' 人：' + removed.map(function (s) { return s.name; }).join('、') + '。确定？')) return;
-    applyRoster(c, list); save(); closeSheet(); render(); toast('名单已保存：' + c.students.length + ' 人');
+    applyRoster(c, list); save(); scheduleCloudSync(); closeSheet(); render(); toast('名单已保存：' + c.students.length + ' 人');
   } });
   $('#rosterTa').value = text;
 }
@@ -13597,6 +13598,126 @@ function buildHandoutCode(c) {
   });
   return lines.join('\n');
 }
+/* ---------------- GitHub 私有 Gist 自动云同步 ---------------- */
+var CLOUD_FILE = 'guoguanben-rosters.json', cloudTimer = null;
+function buildCloudPayload() {
+  return {
+    format: 'ggb-cloud-v1',
+    updatedAt: new Date().toISOString(),
+    classes: S.classes.map(buildHandoutPayload)
+  };
+}
+function scheduleCloudSync() {
+  var cl = S.settings.cloud;
+  if (!cl || !cl.gistId || !cl.token) return;
+  cl.pending = true; save();
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(function () { pushCloud(true); }, 650);
+}
+function pushCloud(silent) {
+  var cl = S.settings.cloud;
+  if (!cl || !cl.gistId || !cl.token) { if (!silent) toast('请先扫电脑配对二维码连接云同步'); return Promise.resolve(false); }
+  var files = {};
+  files[CLOUD_FILE] = { content: JSON.stringify(buildCloudPayload(), null, 2) };
+  return fetch('https://api.github.com/gists/' + encodeURIComponent(cl.gistId), {
+    method: 'PATCH',
+    headers: { 'Authorization': 'Bearer ' + cl.token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ files: files })
+  }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    cl.lastPush = Date.now(); cl.pending = false; save();
+    if (!silent) toast('☁️ 已同步全班座位与分层到云端');
+    return true;
+  }).catch(function (e) {
+    cl.pending = true; save();
+    if (!silent) toast('同步失败（已暂存，联网后自动重试）：' + (e && e.message || e));
+    return false;
+  });
+}
+function pullCloud() {
+  var cl = S.settings.cloud;
+  if (!cl || !cl.gistId || !cl.token) { toast('请先配对云同步'); return; }
+  toast('正在从云端拉取…');
+  fetch('https://api.github.com/gists/' + encodeURIComponent(cl.gistId), {
+    headers: { 'Authorization': 'Bearer ' + cl.token, 'Accept': 'application/vnd.github+json' }
+  }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (g) {
+    var f = g && g.files && g.files[CLOUD_FILE];
+    if (!f || !f.content) throw new Error('云端尚无班级数据');
+    var payload = JSON.parse(f.content);
+    var list = (payload && Array.isArray(payload.classes)) ? payload.classes : [];
+    var updated = 0;
+    list.forEach(function (rc) {
+      var localC = null;
+      for (var i = 0; i < S.classes.length; i++) if (S.classes[i].name === rc.className) { localC = S.classes[i]; break; }
+      if (!localC) { localC = newClass(rc.className || '云端班'); S.classes.push(localC); }
+      var cols = Math.max(1, rc.cols | 0 || localC.cols || 8);
+      localC.cols = cols;
+      var byName = {};
+      localC.students.forEach(function (s) { byName[s.name] = s; });
+      var maxIdx = -1;
+      (rc.students || []).forEach(function (rs) {
+        var st = byName[rs.name];
+        if (!st) { st = { id: uid(8), name: rs.name, no: rs.no || '', tier: rs.tier || '', token: uid(10) }; localC.students.push(st); byName[rs.name] = st; }
+        else { st.tier = rs.tier || ''; if (rs.no) st.no = rs.no; }
+        var idx = (rs.row > 0 && rs.col > 0) ? ((rs.row - 1) * cols + (rs.col - 1)) : (rs.seatIdx | 0);
+        if (idx > maxIdx) maxIdx = idx;
+      });
+      if (maxIdx >= 0) {
+        var seats = new Array(maxIdx + 1).fill(null);
+        (rc.students || []).forEach(function (rs) {
+          var st = byName[rs.name];
+          var idx = (rs.row > 0 && rs.col > 0) ? ((rs.row - 1) * cols + (rs.col - 1)) : (rs.seatIdx | 0);
+          if (st && idx >= 0 && idx < seats.length) seats[idx] = st.id;
+        });
+        localC.seats = seats;
+      }
+      normSeats(localC);
+      updated++;
+    });
+    cl.lastPull = Date.now(); cl.pending = false; save(); render();
+    toast('☁️ 已从云端同步 ' + updated + ' 个班的座位与分层');
+    openCloudSync();
+  }).catch(function (e) { toast('拉取失败：' + (e && e.message || e)); });
+}
+function applyPairCode(txt) {
+  if (!txt || txt.indexOf('GGBSYNC:') !== 0) return false;
+  var rest = txt.slice(8).trim(), bar = rest.indexOf('|');
+  if (bar <= 0) return false;
+  var gid = rest.slice(0, bar).trim(), tok = rest.slice(bar + 1).trim();
+  if (!gid || !tok) return false;
+  S.settings.cloud = { gistId: gid, token: tok, lastPush: 0, pending: true };
+  saveNow();
+  return true;
+}
+function openCloudSync() {
+  var cl = S.settings.cloud || {}, paired = !!(cl.gistId && cl.token);
+  var info = paired
+    ? ('已连接私有云同步（Gist: ' + cl.gistId.slice(0, 8) + '…）' + (cl.lastPush ? '<br>上次上传：' + fmtDate(dstr(new Date(cl.lastPush))) + ' ' + fmtTime(cl.lastPush) : '') + (cl.pending ? '<br><b style="color:#ff9500">有待上传改动</b>' : ''))
+    : '尚未配对。在电脑打开「分层讲义印制台 → 过关本班级 → 连接私有云」，点下方「扫电脑配对二维码」扫一次即可永久自动同步！';
+  var html = '<div class="note">' + info + '</div>' +
+    '<div class="btnrow"><button data-act="scanPair" class="on">📷 扫电脑配对二维码</button></div>' +
+    (paired ? '<div class="btnrow"><button data-act="pushNow" class="ok">☁️ 立即上传到云端</button><button data-act="pullNow">⬇️ 从云端拉取</button></div>' : '') +
+    '<div class="group">' +
+    '<button class="item" data-act="manual">🔑 手动填写配对码</button>' +
+    '<button class="item" data-act="export">📤 离线导出（短码 / JSON 备用）</button>' +
+    (paired ? '<button class="item danger" data-act="unlink">断开云同步</button>' : '') + '</div>';
+  openSheet('云同步 · 连电脑印制台', html, {
+    scanPair: function () { closeSheet(); openPairScanner(); },
+    pushNow: function () { pushCloud(false).then(function (ok) { if (ok) openCloudSync(); }); },
+    pullNow: pullCloud,
+    manual: function () {
+      var v = prompt('粘贴电脑端复制的配对码（GGBSYNC:开头）：', paired ? ('GGBSYNC:' + cl.gistId + '|' + cl.token) : '');
+      if (!v) return;
+      if (applyPairCode(v.trim())) { toast('✅ 配对成功，正在上传…'); pushCloud(false).then(openCloudSync); }
+      else toast('配对码格式不对（应以 GGBSYNC: 开头）');
+    },
+    export: openExportHandout,
+    unlink: function () { if (confirm('断开云同步？（不会删本地数据）')) { delete S.settings.cloud; save(); openCloudSync(); } }
+  });
+}
 function openExportHandout() {
   var c = curClass();
   if (!c.students.length) { toast('请先导入名单'); return; }
@@ -13658,19 +13779,27 @@ function beep(good) {
 function haptic() { try { if (navigator.vibrate) navigator.vibrate(25); else $('#hapticLabel').click(); } catch (e) {} }
 
 /* ---------------- 扫码 ---------------- */
-var scanOpen = false, stream = null, scanTimer = null, lastTok = '', lastAt = 0, lastHit = null, scanMsg = '', scanN = 0;
-function openScanner() {
-  var ts = selTasks(); if (!ts.length) { toast('先在上方选择一个任务，再扫码'); return; }
+var scanOpen = false, scanPairMode = false, stream = null, scanTimer = null, lastTok = '', lastAt = 0, lastHit = null, scanMsg = '', scanN = 0;
+function startCameraScan(titleText) {
   unlockAudio(); scanOpen = true; lastHit = null; scanMsg = ''; scanN = 0; lastTok = '';
-  $('#scTitle').textContent = ts.map(function (t, i) { return (ts.length > 1 ? shortTag(t, i) + '·' : '') + t.title; }).join('　');
+  $('#scTitle').textContent = titleText;
   $('#scanner').classList.add('show'); renderScanCard();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { scanMsg = '这个页面不能使用相机。请从「添加到主屏幕」的图标打开，并确认网址是 https:// 开头。'; renderScanCard(); return; }
   navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
     .then(function (st) { if (!scanOpen) { st.getTracks().forEach(function (k) { k.stop(); }); return; } stream = st; var v = $('#video'); v.srcObject = st; v.play().catch(function () {}); tick(); })
     .catch(function (e) { scanMsg = '无法打开相机：' + (e && e.name === 'NotAllowedError' ? '没有相机权限。请到「设置 → Safari → 相机」里改成「允许」，然后重新打开。' : (e && e.message || e)); renderScanCard(); });
 }
+function openScanner() {
+  var ts = selTasks(); if (!ts.length) { toast('先在上方选择一个任务，再扫码'); return; }
+  scanPairMode = false;
+  startCameraScan(ts.map(function (t, i) { return (ts.length > 1 ? shortTag(t, i) + '·' : '') + t.title; }).join('　'));
+}
+function openPairScanner() {
+  scanPairMode = true;
+  startCameraScan('扫描电脑印制台配对二维码');
+}
 function closeScanner() {
-  scanOpen = false; clearTimeout(scanTimer);
+  scanOpen = false; scanPairMode = false; clearTimeout(scanTimer);
   if (stream) { stream.getTracks().forEach(function (k) { k.stop(); }); stream = null; }
   $('#video').srcObject = null; $('#scanner').classList.remove('show'); render();
   if (scanN) toast('本次扫码记录了 ' + scanN + ' 人');
@@ -13693,6 +13822,15 @@ function onCode(txt) {
   if (txt === lastTok && now - lastAt < 2500) { lastAt = now; return; }
   lastTok = txt; lastAt = now;
   var fr = $('#scFrame'); fr.classList.add('hit'); setTimeout(function () { fr.classList.remove('hit'); }, 400);
+  if (txt.indexOf('GGBSYNC:') === 0) {
+    if (applyPairCode(txt)) {
+      haptic(); beep(true); closeScanner();
+      toast('✅ 配对成功，正在自动上传座位与分层…');
+      pushCloud(false);
+    } else { scanMsg = '配对二维码格式无效'; beep(false); renderScanCard(); }
+    return;
+  }
+  if (scanPairMode) { lastHit = null; scanMsg = '请对准电脑「分层讲义印制台」里的云同步配对二维码'; beep(false); renderScanCard(); return; }
   if (txt.indexOf(QR_PREFIX) !== 0) { lastHit = null; scanMsg = '这不是「过关本」的二维码'; beep(false); renderScanCard(); return; }
   var f = findToken(txt.slice(QR_PREFIX.length)), c = curClass();
   if (!f) { lastHit = null; scanMsg = '找不到这个学生（可能已从名单删除）'; beep(false); renderScanCard(); return; }
@@ -13713,6 +13851,12 @@ function onCode(txt) {
 }
 function renderScanCard() {
   var card = $('#scCard'), c = curClass(), ts = selTasks();
+  if (scanPairMode) {
+    card.innerHTML = scanMsg
+      ? ('<div class="sc-name" style="font-size:18px;color:#ff3b30">⚠️</div><div class="sc-sub" style="color:#1c1c1e;font-size:15px">' + esc(scanMsg) + '</div>')
+      : '<div class="sc-name" style="font-size:18px">对准电脑端配对二维码</div><div class="sc-sub">扫描一次即可绑定你的 GitHub 私有 Gist，以后排完座位或分层自动同步到电脑</div>';
+    return;
+  }
   var cnt = ts.map(function (t, i) { var p = progress(t); return (ts.length > 1 ? shortTag(t, i) + ' ' : '') + (t.kind === 'fix' ? '过关 ' + p.ok + '/' + p.need : '实到 ' + p.here + '/' + p.n); }).join('　｜　');
   if (scanMsg && !lastHit) { card.innerHTML = '<div class="sc-name" style="font-size:18px;color:#ff3b30">⚠️</div><div class="sc-sub" style="color:#1c1c1e;font-size:15px">' + esc(scanMsg) + '</div><div class="sc-count">' + cnt + '</div>'; return; }
   if (!lastHit) { card.innerHTML = '<div class="sc-name" style="font-size:18px">把本子上的二维码对准取景框</div><div class="sc-sub">' + (ts.length === 1 && ts[0].kind === 'fix' ? (S.settings.autoPass ? '扫到就记「过关」，不过关可以点「打回」' : '扫到后再点按钮记录') : '扫到后点按钮记录') + '</div><div class="sc-count">' + cnt + '</div>'; return; }
@@ -13772,14 +13916,19 @@ function bind() {
   $('#stats').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tb]'); if (!b || !tierMode) return;
     var v = b.dataset.tb;
-    if (v === 'done') { tierMode = false; render(); toast('分层已保存'); }
-    else if (v === 'export') { tierMode = false; render(); openExportHandout(); }
+    if (v === 'done') { tierMode = false; render(); scheduleCloudSync(); toast('分层已保存'); }
+    else if (v === 'cloud') {
+      tierMode = false; render();
+      var cl = S.settings.cloud;
+      if (cl && cl.gistId && cl.token) pushCloud(false);
+      else openCloudSync();
+    }
     else { tierBrush = v; render(); }
   });
   $('#stats').addEventListener('click', function (e) {
-    if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; clearDrag(); normSeats(curClass()); save(); render(); toast('座位已保存'); }
+    if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; clearDrag(); normSeats(curClass()); save(); scheduleCloudSync(); render(); toast('座位已保存'); }
     else if (e.target.id === 'swapAddRow') { var c = curClass(); for (var k = 0; k < c.cols; k++) c.seats.push(null); save(); render(); }
-    else if (e.target.id === 'swapFlip') { var c = curClass(); c.flip = !c.flip; save(); render(); }
+    else if (e.target.id === 'swapFlip') { var c = curClass(); c.flip = !c.flip; save(); scheduleCloudSync(); render(); }
   });
   $('#viewBtn').addEventListener('click', function () { S.ui.view = S.ui.view === 'list' ? 'grid' : 'list'; save(); render(); $('#main').scrollTop = 0; });
   var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(render, 120); });
@@ -13790,15 +13939,17 @@ function bind() {
   $('#btnMore').addEventListener('click', openMore);
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && S._seenDay !== today()) { S._seenDay = today(); S.ui.date = today(); render(); }
+    if (!document.hidden && S.settings.cloud && S.settings.cloud.pending) pushCloud(true);
     if (document.hidden && scanOpen) closeScanner();
   });
+  window.addEventListener('online', function () { if (S.settings.cloud && S.settings.cloud.pending) pushCloud(true); });
 }
 load(); S._seenDay = today(); bind(); render();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
 var hasStu = S.classes.some(function (c) { return c.students.length; });
 if (hasStu && Date.now() - (S.lastBackup || 0) > 7 * 864e5) setTimeout(function () { toast('已经超过 7 天没有备份了，可以在 ⋯ → 备份 里备份一下'); }, 1200);
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__ggb = { S: function () { return S; }, onCode: onCode, render: render, buildHandoutPayload: function () { return buildHandoutPayload(curClass()); }, buildHandoutCode: function () { return buildHandoutCode(curClass()); } };
+window.__ggb = { S: function () { return S; }, onCode: onCode, render: render, applyPairCode: applyPairCode, buildHandoutPayload: function () { return buildHandoutPayload(curClass()); }, buildHandoutCode: function () { return buildHandoutCode(curClass()); }, buildCloudPayload: buildCloudPayload };
 })();
 
 </script>
