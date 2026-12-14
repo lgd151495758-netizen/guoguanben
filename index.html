@@ -82,6 +82,17 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 4px 12px}
 .cell .nm.two{flex-direction:column;line-height:1.12}
 .cell .nm.two span{display:block;white-space:nowrap}
 .cell .badge{position:absolute;top:1px;right:2px;font-size:10px;font-weight:700;color:var(--sub)}
+.cell .tbadge{position:absolute;top:1px;left:2px;font-size:9px;font-weight:800;line-height:1.25;padding:0 3px;border-radius:3px}
+.cell .tbadge.t-A{background:#dbeafe;color:#1d4ed8}
+.cell .tbadge.t-B{background:#dcfce7;color:#15803d}
+.cell .tbadge.t-C{background:#fef3c7;color:#b45309}
+.cell.s-ok .tbadge,.cell.s-a .tbadge,.cell.s-l .tbadge,.cell.s-k .tbadge{background:rgba(255,255,255,.28);color:#fff}
+.cell.tier-A{background:#dbeafe!important;border-color:#3b82f6!important;color:#1e3a8a}
+.cell.tier-A .badge{color:#1d4ed8}
+.cell.tier-B{background:#dcfce7!important;border-color:#22c55e!important;color:#14532d}
+.cell.tier-B .badge{color:#15803d}
+.cell.tier-C{background:#fef3c7!important;border-color:#f59e0b!important;color:#78350f}
+.cell.tier-C .badge{color:#b45309}
 .cell.swapsel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .cell.flash{animation:flash .9s ease}
 @keyframes flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
@@ -110,8 +121,12 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 4px 12px}
 .btnrow.mini{margin-bottom:6px}
 .btnrow.mini button{padding:9px 4px;font-size:14px;min-width:0;background:#fff;border-radius:10px}
 .btnrow.mini button.on{background:var(--accent);color:#fff}
-.picking .bottom,.picking .chips,.picking .row2{opacity:.35;pointer-events:none}
-.picking .seg{pointer-events:none}
+.btnrow.mini button.ta{background:#2563eb;color:#fff}
+.btnrow.mini button.tb{background:#16a34a;color:#fff}
+.btnrow.mini button.tc{background:#d97706;color:#fff}
+.btnrow.mini button.tx{background:#636366;color:#fff}
+.picking .bottom,.picking .chips,.picking .row2,.tiering .bottom,.tiering .chips,.tiering .row2{opacity:.35;pointer-events:none}
+.picking .seg,.tiering .seg{pointer-events:none}
 .gt2{font-size:13px;color:var(--sub);margin:2px 4px 6px}
 .item:disabled{color:inherit}
 .hint{margin:30px 16px;text-align:center;color:var(--sub);font-size:14px;line-height:1.7}
@@ -12800,7 +12815,15 @@ function primary(t, sid) {
 function reject(t, sid) { var r = rec(t, sid); setRec(t, sid, { s: '', r: ((r && r.r) || 0) + 1, n: r && r.n }); }
 
 /* ---------------- 渲染 ---------------- */
-var swapMode = false, swapFirst = null;
+var swapMode = false, swapFirst = null, tierMode = false, tierBrush = 'A';
+function tierCounts(c) {
+  var r = { A: 0, B: 0, C: 0, none: 0 };
+  c.students.forEach(function (s) { if (s.tier === 'A' || s.tier === 'B' || s.tier === 'C') r[s.tier]++; else r.none++; });
+  return r;
+}
+function tierIds(c, lv) {
+  return c.seats.filter(function (id) { if (!id) return false; var s = stuById(c, id); return s && s.tier === lv; });
+}
 function render() {
   var c = curClass(); normSeats(c);
   // 班级切换
@@ -12834,6 +12857,18 @@ function render() {
       '<br>缺席 ' + p.a + '　迟到 ' + p.l + '　请假 ' + p.k + '</div>';
   }).join('') + (swapMode ? '<div class="stat" style="background:#e8f2ff">🔀 调座位模式：依次点两个座位互换。<button id="swapDone" style="color:#0a84ff;font-weight:700">完成</button></div>' : '');
   document.body.classList.toggle('picking', !!pick);
+  document.body.classList.toggle('tiering', !!tierMode);
+  if (tierMode) {
+    var tc = tierCounts(c);
+    $('#stats').innerHTML = '<div class="stat pickbar"><div><b>🎯 分层录入（A / B / C）</b></div>' +
+      '<div style="margin:4px 0 8px">先选下方画笔，再点座位直接标记　A <b>' + tc.A + '</b> · B <b>' + tc.B + '</b> · C <b>' + tc.C + '</b>' + (tc.none ? ' · 未分 ' + tc.none : '') + '</div>' +
+      '<div class="btnrow mini">' +
+      '<button data-tb="A" class="' + (tierBrush === 'A' ? 'ta' : '') + '">A 组</button>' +
+      '<button data-tb="B" class="' + (tierBrush === 'B' ? 'tb' : '') + '">B 组</button>' +
+      '<button data-tb="C" class="' + (tierBrush === 'C' ? 'tc' : '') + '">C 组</button>' +
+      '<button data-tb="" class="' + (tierBrush === '' ? 'tx' : '') + '">清除</button></div>' +
+      '<div class="btnrow mini" style="margin:0"><button data-tb="export">📤 导出印讲义</button><button data-tb="done" class="on">✓ 完成</button></div></div>';
+  }
   if (pick) $('#stats').innerHTML = '<div class="stat pickbar"><div><b>👥 ' + esc(pick.title) + '</b></div><div style="margin:4px 0 8px">点座位选择 / 取消，已选 <b>' + pickIds().length + '</b> / ' + c.students.length + ' 人</div>' +
     '<div class="btnrow mini"><button data-pk="all">全选</button><button data-pk="none">清空</button><button data-pk="inv">反选</button><button data-pk="grp">存为分组</button></div>' +
     '<div class="btnrow mini" style="margin:0"><button data-pk="cancel">取消</button><button data-pk="ok" class="on">✓ 完成</button></div></div>';
@@ -12843,7 +12878,7 @@ function render() {
     st.innerHTML = '<div class="hint">「' + esc(c.name) + '」还没有学生名单<br><button id="hintRoster">＋ 导入名单</button>　或　<button id="hintDemo">载入 48 人示例</button></div>';
     return;
   }
-  if (S.ui.view === 'list' && !swapMode) { st.innerHTML = renderList(c, ts); return; }
+  if (S.ui.view === 'list' && !swapMode && !tierMode) { st.innerHTML = renderList(c, ts); return; }
   // 按屏幕宽度算出每格宽度，用来自动调整名字字号
   var cellW = (($('#main').clientWidth || 380) - 8 - (c.cols - 1) * 3) / c.cols - 3;
   var seats = c.flip ? c.seats.slice().reverse() : c.seats;
@@ -12851,21 +12886,24 @@ function render() {
   seats.forEach(function (sid) {
     if (!sid) { html += '<div class="cell empty" data-empty="1" data-pos="' + c.seats.indexOf(sid) + '"></div>'; return; }
     var s = stuById(c, sid), nmH = nameHtml(s.name, cellW);
+    var tb = s.tier ? '<span class="tbadge t-' + s.tier + '">' + s.tier + '</span>' : '';
     var sw = swapFirst === sid ? ' swapsel' : '';
-    if (pick) {
-      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '"><span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span>' + nmH + '</div>';
+    if (tierMode) {
+      html += '<div class="cell' + (s.tier ? ' tier-' + s.tier : '') + '" data-sid="' + sid + '"><span class="badge">' + (s.tier || '') + '</span>' + nmH + '</div>';
+    } else if (pick) {
+      html += '<div class="cell' + (pick.set[sid] ? ' picked' : '') + '" data-sid="' + sid + '">' + tb + '<span class="badge">' + (pick.set[sid] ? '✓' : '') + '</span>' + nmH + '</div>';
     } else if (ts.length === 1) {
       var t = ts[0], r = rec(t, sid), b = stShort(t, r), inn = inTask(t, sid);
       if ((t.kind === 'att' && b === '到') || !inn) b = '';
-      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '"><span class="badge">' + b + '</span>' + nmH + '</div>';
+      html += '<div class="cell ' + (inn ? stCls(t, r) : 'out') + sw + '" data-sid="' + sid + '">' + tb + '<span class="badge">' + b + '</span>' + nmH + '</div>';
     } else if (ts.length === 2) {
-      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '">' + nmH + '<div class="halves">' +
+      html += '<div class="cell' + (ts.every(function (t) { return !inTask(t, sid); }) ? ' out' : '') + sw + '" data-sid="' + sid + '">' + tb + nmH + '<div class="halves">' +
         ts.map(function (t, i) { var r = rec(t, sid), b = stMini(t, r);
           if (!inTask(t, sid)) return '<div class="half out" data-ti="' + i + '">—</div>';
           return '<div class="half ' + stCls(t, r) + '" data-ti="' + i + '">' + (b || shortTag(t, i)) + '</div>'; }).join('') +
         '</div></div>';
     } else {
-      html += '<div class="cell' + sw + '" data-sid="' + sid + '">' + nmH + '</div>';
+      html += '<div class="cell' + sw + '" data-sid="' + sid + '">' + tb + nmH + '</div>';
     }
   });
   html += '</div>';
@@ -12960,6 +12998,11 @@ function onTap(p) {
   var c = curClass(), sid = p.cell.dataset.sid || null, pos = +p.cell.dataset.pos;
   if (swapMode) { doSwap(c, pos); return; }
   if (!sid) return;
+  if (tierMode) {
+    var st = stuById(c, sid); if (!st) return;
+    st.tier = (tierBrush && st.tier !== tierBrush) ? tierBrush : '';
+    save(); render(); flashCell(sid); return;
+  }
   if (pick) { if (pick.set[sid]) delete pick.set[sid]; else pick.set[sid] = 1; render(); return; }
   var ts = selTasks();
   if (!ts.length) { toast('先在上方选择或新建一个任务'); return; }
@@ -12969,7 +13012,7 @@ function onTap(p) {
   openDualSheet(sid);
 }
 function onLong(p) {
-  var sid = p.cell.dataset.sid; if (!sid || swapMode || pick) return;
+  var sid = p.cell.dataset.sid; if (!sid || swapMode || tierMode || pick) return;
   var ts = selTasks();
   if (!ts.length) { openStudentSheet(sid); return; }
   if (ts.length === 1) { openCellSheet(ts[0], sid); return; }
@@ -13062,7 +13105,12 @@ function openStudentSheet(sid) {
   var list = classTasks(c).filter(function (t) { return inTask(t, sid); }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.created - a.created; }).slice(0, 40);
   var rows = list.map(function (t) { var r = rec(t, sid), cls = stCls(t, r);
     return '<div class="item"><span>' + fmtDate(t.date) + ' ' + esc(t.title) + '</span><span class="r ' + '">' + stLong(t, r) + (r && r.n ? ' · ' + esc(r.n) : '') + '</span></div>'; }).join('');
-  openSheet(s.name + (s.no ? '（' + s.no + '）' : ''), '<div class="group">' + (rows || '<div class="item">还没有任何记录</div>') + '</div>');
+  var tierBtns = '<div class="gt2">学生分层</div><div class="btnrow">' + [['A', 'A 组'], ['B', 'B 组'], ['C', 'C 组'], ['', '未分层']].map(function (x) {
+    return '<button data-act="stier" data-v="' + x[0] + '" class="' + ((s.tier || '') === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+  }).join('') + '</div>';
+  openSheet(s.name + (s.no ? '（' + s.no + '）' : ''), tierBtns + '<div class="group">' + (rows || '<div class="item">还没有任何记录</div>') + '</div>', {
+    stier: function (b) { s.tier = b.dataset.v || ''; save(); render(); openStudentSheet(sid); }
+  });
 }
 
 /* ---------------- 新建任务 ---------------- */
@@ -13083,7 +13131,14 @@ function openNewTask(pre) {
       '<div class="btnrow"><button data-act="sAll" class="' + (!scope ? 'on' : '') + '">全班 ' + c.students.length + ' 人</button>' +
       '<button data-act="sPick" class="' + (scope ? 'on' : '') + '">' + (scope ? '部分 ' + scope.ids.length + ' 人 ✎' : '在座位图上选') + '</button></div>' +
       '<div class="btnrow"><button data-act="sFrom">沿用某任务未完成的人</button><button data-act="sPaste">粘贴名字</button></div>' +
-      (groups.length ? '<div class="namelist" style="padding:0 0 10px">' + groups.map(function (g, i) { return '<button data-act="sGrp" data-i="' + i + '">👥 ' + esc(g.name) + '（' + g.ids.length + '）</button>'; }).join('') + '</div>' : '') +
+      (function () {
+        var tc = tierCounts(c);
+        var tbtns = ['A', 'B', 'C'].filter(function (lv) { return tc[lv] > 0; }).map(function (lv) {
+          return '<button data-act="sTier" data-lv="' + lv + '">🎯 ' + lv + '组（' + tc[lv] + '）</button>';
+        }).join('');
+        var gbtns = groups.map(function (g, i) { return '<button data-act="sGrp" data-i="' + i + '">👥 ' + esc(g.name) + '（' + g.ids.length + '）</button>'; }).join('');
+        return (tbtns || gbtns) ? '<div class="namelist" style="padding:0 0 10px">' + tbtns + gbtns + '</div>' : '';
+      })() +
       (scope ? '<div class="note" style="background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:12px">' + (scope.label ? '<b>' + esc(scope.label) + '</b>：' : '') + esc(namesOf(c, scope.ids)) + '</div>' : '') +
       (!scope && S.classes.length > 1 ? '<div class="group"><button class="item" data-act="both"><span>' + (both ? '☑️' : '⬜️') + ' 所有班级同时创建</span><span class="r">' + S.classes.map(function (k) { return esc(k.name); }).join('、') + '</span></button></div>' : '') +
       '<div class="note">日期：' + fmtDate(S.ui.date, true) + '。订正任务没全部过关时，会在之后 14 天里继续显示在任务栏，可以跨天接着订正。</div>';
@@ -13103,7 +13158,8 @@ function openNewTask(pre) {
     },
     sFrom: function () { openFromTask(state()); },
     sPaste: function () { openPasteNames(state()); },
-    sGrp: function (b) { var g = groups()[+b.dataset.i]; var ids = g.ids.filter(function (id) { return stuById(c, id); }); scope = { ids: ids, label: '分组「' + g.name + '」' }; draw(); }
+    sGrp: function (b) { var g = groups()[+b.dataset.i]; var ids = g.ids.filter(function (id) { return stuById(c, id); }); scope = { ids: ids, label: '分组「' + g.name + '」' }; draw(); },
+    sTier: function (b) { var lv = b.dataset.lv, ids = tierIds(c, lv); scope = { ids: ids, label: lv + '组' }; draw(); }
   };
   function groups() { return S.groups[c.id] || []; }
   function create() {
@@ -13233,11 +13289,14 @@ function copyText(text) {
 
 /* ---------------- 更多菜单 ---------------- */
 function openMore() {
-  var c = curClass(), days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
+  var c = curClass(), days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null, tc = tierCounts(c);
+  var tierSummary = (tc.A + tc.B + tc.C) ? ('A:' + tc.A + ' B:' + tc.B + ' C:' + tc.C) : '未设置';
   var html =
     '<div class="group"><div class="gt">' + esc(c.name) + '（' + c.students.length + ' 人）</div>' +
     '<button class="item" data-act="roster">👥 编辑名单<span class="r">粘贴 / 修改</span></button>' +
     '<button class="item" data-act="swap">🔀 调座位<span class="r">点两个座位互换</span></button>' +
+    '<button class="item" data-act="tier">🎯 分层设置（A/B/C）<span class="r">' + tierSummary + '</span></button>' +
+    '<button class="item blue" data-act="handout">🖨️ 导出分层座位（印讲义用）<span class="r">短码 / JSON</span></button>' +
     '<button class="item" data-act="cols">▦ 每排座位数<span class="r">' + c.cols + ' 列</span></button>' +
     '<button class="item" data-act="flip">🔄 讲台位置<span class="r">' + (c.flip ? '在下（站讲台看）' : '在上（座位表）') + '</span></button>' +
     '<button class="item" data-act="groups">👥 常用分组<span class="r">' + (S.groups[c.id] || []).length + ' 个</span></button>' +
@@ -13257,7 +13316,9 @@ function openMore() {
     '<div class="group"><button class="item" data-act="help">❓ 使用说明</button></div>';
   openSheet('更多', html, {
     roster: openRoster,
-    swap: function () { swapMode = true; swapFirst = null; closeSheet(); render(); },
+    swap: function () { swapMode = true; swapFirst = null; tierMode = false; closeSheet(); render(); },
+    tier: function () { tierMode = true; swapMode = false; swapFirst = null; closeSheet(); render(); $('#main').scrollTop = 0; },
+    handout: openExportHandout,
     cols: function () { var v = prompt('每排几个座位（列数）？', c.cols); v = parseInt(v, 10); if (v >= 1 && v <= 14) { c.cols = v; normSeats(c); save(); render(); openMore(); } },
     flip: function () { c.flip = !c.flip; save(); render(); openMore(); },
     sticker: openSticker, groups: openGroups,
@@ -13276,9 +13337,12 @@ function openMore() {
 /* ---------------- 名单 ---------------- */
 function parseRoster(text) {
   return text.split(/\r?\n/).map(function (l) { return l.replace(/\t/g, ' ').trim(); }).filter(Boolean).map(function (l) {
-    var m = l.match(/^(\d{1,12})[\s,，.、:：]+(.+)$/); if (m) return { no: m[1], name: m[2].trim() };
-    m = l.match(/^(.+?)[\s,，]+(\d{1,12})$/); if (m) return { no: m[2], name: m[1].trim() };
-    return { no: '', name: l };
+    var tier = '';
+    var tm = l.match(/^(.+?)\s+([ABC])$/);
+    if (tm) { l = tm[1].trim(); tier = tm[2]; }
+    var m = l.match(/^(\d{1,12})[\s,，.、:：]+(.+)$/); if (m) return { no: m[1], name: m[2].trim(), tier: tier };
+    m = l.match(/^(.+?)[\s,，]+(\d{1,12})$/); if (m) return { no: m[2], name: m[1].trim(), tier: tier };
+    return { no: '', name: l, tier: tier };
   });
 }
 function applyRoster(c, list) {
@@ -13286,8 +13350,8 @@ function applyRoster(c, list) {
   list.forEach(function (x) {
     var hit = null;
     for (var i = 0; i < old.length; i++) if (!used[old[i].id] && old[i].name === x.name) { hit = old[i]; break; }
-    if (hit) { used[hit.id] = 1; hit.no = x.no || hit.no; next.push(hit); }
-    else next.push({ id: uid(8), name: x.name, no: x.no, token: uid(10) });
+    if (hit) { used[hit.id] = 1; hit.no = x.no || hit.no; if (x.tier) hit.tier = x.tier; next.push(hit); }
+    else next.push({ id: uid(8), name: x.name, no: x.no, tier: x.tier || '', token: uid(10) });
   });
   var fresh = c.students.length === 0;
   c.students = next;
@@ -13416,6 +13480,58 @@ function exportCSV() {
   rows.push(['', '统计'].concat(ts.map(function (t) { var p = progress(t); return t.kind === 'fix' ? '过关 ' + p.ok + '/' + p.need : '实到 ' + p.here + '/' + p.n; })));
   var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
   shareFile('过关本_' + c.name + '_' + stamp() + '.csv', 'text/csv', csv);
+}
+function buildHandoutPayload(c) {
+  normSeats(c);
+  var cols = Math.max(1, c.cols | 0);
+  var rows = Math.ceil(c.seats.length / cols);
+  var students = [];
+  c.seats.forEach(function (sid, idx) {
+    if (!sid) return;
+    var s = stuById(c, sid);
+    if (!s) return;
+    students.push({
+      name: s.name,
+      no: s.no || '',
+      tier: s.tier || '',
+      seatIdx: idx,
+      row: Math.floor(idx / cols) + 1,
+      col: (idx % cols) + 1
+    });
+  });
+  return {
+    format: 'ggb-handout-v1',
+    exportedAt: new Date().toISOString(),
+    className: c.name,
+    cols: cols,
+    rows: rows,
+    flip: !!c.flip,
+    students: students
+  };
+}
+function buildHandoutCode(c) {
+  var p = buildHandoutPayload(c);
+  var lines = ['GGB_SEATS_V1|' + p.className.replace(/\|/g, '') + '|' + p.cols];
+  p.students.forEach(function (s) {
+    lines.push([s.row, s.col, s.tier || '', s.name.replace(/,/g, ''), s.no || ''].join(','));
+  });
+  return lines.join('\n');
+}
+function openExportHandout() {
+  var c = curClass();
+  if (!c.students.length) { toast('请先导入名单'); return; }
+  var tc = tierCounts(c), code = buildHandoutCode(c), payload = buildHandoutPayload(c);
+  var html = '<div class="note">当前班级：<b>' + esc(c.name) + '</b>（共 ' + c.students.length + ' 人，' + c.cols + ' 列；A 组 ' + tc.A + ' · B 组 ' + tc.B + ' · C 组 ' + tc.C + (tc.none ? ' · 未分层 ' + tc.none : '') + '）。<br>' +
+    '把下方短码或 JSON 文件通过微信/隔空投送发到电脑，即可在讲义网页或批处理脚本里一键按座位排序生成带学生姓名页眉的分层 PDF。</div>' +
+    '<div class="btnrow"><button data-act="copyCode" class="on">📋 复制联动短码</button><button data-act="dlJson">📤 导出 JSON 文件</button></div>' +
+    '<div class="btnrow"><button data-act="goTier">🎯 调整 A/B/C 分层</button><button data-act="goSwap">🔀 调整座位</button></div>' +
+    '<pre class="share" style="max-height:190px;overflow:auto;font-size:12px">' + esc(code) + '</pre>';
+  openSheet('导出分层座位 · ' + c.name, html, {
+    copyCode: function () { copyText(code); },
+    dlJson: function () { shareFile('分层座位_' + c.name + '_' + stamp() + '.json', 'application/json', JSON.stringify(payload, null, 2), function () { toast('已导出分层座位 JSON'); }); },
+    goTier: function () { tierMode = true; swapMode = false; closeSheet(); render(); $('#main').scrollTop = 0; },
+    goSwap: function () { swapMode = true; swapFirst = null; tierMode = false; closeSheet(); render(); }
+  });
 }
 function backup() {
   saveNow();
@@ -13548,7 +13664,7 @@ $('#scClose').addEventListener('click', closeScanner);
 
 /* ---------------- 事件绑定与启动 ---------------- */
 function bind() {
-  $('#classSeg').addEventListener('click', function (e) { var b = e.target.closest('[data-cid]'); if (!b) return; S.ui.classId = b.dataset.cid; swapMode = false; swapFirst = null; save(); render(); });
+  $('#classSeg').addEventListener('click', function (e) { var b = e.target.closest('[data-cid]'); if (!b) return; S.ui.classId = b.dataset.cid; swapMode = false; swapFirst = null; tierMode = false; save(); render(); });
   $('#datePrev').addEventListener('click', function () { S.ui.date = addDays(S.ui.date, -1); render(); });
   $('#dateNext').addEventListener('click', function () { S.ui.date = addDays(S.ui.date, 1); render(); });
   $('#dateLabel').addEventListener('click', function () { S.ui.date = today(); render(); });
@@ -13570,6 +13686,13 @@ function bind() {
   st.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   st.addEventListener('click', function (e) { if (e.target.id === 'hintRoster') openRoster(); if (e.target.id === 'hintDemo') loadDemo(); });
   $('#stats').addEventListener('click', function (e) { var b = e.target.closest('[data-pk]'); if (b && pick) pickAction(b.dataset.pk); });
+  $('#stats').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tb]'); if (!b || !tierMode) return;
+    var v = b.dataset.tb;
+    if (v === 'done') { tierMode = false; render(); toast('分层已保存'); }
+    else if (v === 'export') { tierMode = false; render(); openExportHandout(); }
+    else { tierBrush = v; render(); }
+  });
   $('#stats').addEventListener('click', function (e) { if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; render(); toast('座位已保存'); } });
   $('#viewBtn').addEventListener('click', function () { S.ui.view = S.ui.view === 'list' ? 'grid' : 'list'; save(); render(); $('#main').scrollTop = 0; });
   var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(render, 120); });
@@ -13588,7 +13711,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 var hasStu = S.classes.some(function (c) { return c.students.length; });
 if (hasStu && Date.now() - (S.lastBackup || 0) > 7 * 864e5) setTimeout(function () { toast('已经超过 7 天没有备份了，可以在 ⋯ → 备份 里备份一下'); }, 1200);
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__ggb = { S: function () { return S; }, onCode: onCode, render: render };
+window.__ggb = { S: function () { return S; }, onCode: onCode, render: render, buildHandoutPayload: function () { return buildHandoutPayload(curClass()); }, buildHandoutCode: function () { return buildHandoutCode(curClass()); } };
 })();
 
 </script>
