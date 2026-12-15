@@ -1,5 +1,5 @@
-// 离线缓存：版本 0d3ab011b2
-const CACHE = 'ggb-0d3ab011b2';
+// 离线缓存：版本 40a8c7f148
+const CACHE = 'ggb-40a8c7f148';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => fetch(f, { cache: 'reload' }).then((r) => r.ok ? c.put(f, r) : null).catch(() => null)))).then(() => self.skipWaiting()));

@@ -12719,6 +12719,57 @@ function normSeats(c) {
   }
   while (c.seats.length % cols) c.seats.push(null);
 }
+/* 找出视觉上整列全空的列号（0 = 最左列，cols-1 = 最右列） */
+function emptyVisCols(c) {
+  normSeats(c);
+  var cols = Math.max(1, c.cols | 0), rows = Math.ceil(c.seats.length / cols), out = [];
+  if (!rows) return out;
+  var vis = c.flip ? c.seats.slice().reverse() : c.seats.slice();
+  for (var k = 0; k < cols; k++) {
+    var empty = true;
+    for (var r = 0; r < rows; r++) if (vis[r * cols + k]) { empty = false; break; }
+    if (empty) out.push(k);
+  }
+  return out;
+}
+/* 修改每排座位数（列数）时按二维网格重排：优先删去空列（先右后左），绝不把已有座位错位打乱 */
+function resizeCols(c, newCols) {
+  newCols = Math.max(1, Math.min(14, newCols | 0));
+  normSeats(c);
+  var oldCols = Math.max(1, c.cols | 0);
+  if (newCols === oldCols) return;
+  var rows = Math.ceil(c.seats.length / oldCols);
+  if (!rows) { c.cols = newCols; return; }
+  var vis = c.flip ? c.seats.slice().reverse() : c.seats.slice();
+  var grid = [];
+  for (var r = 0; r < rows; r++) grid.push(vis.slice(r * oldCols, (r + 1) * oldCols));
+  var overflow = [];
+  if (newCols > oldCols) {
+    var add = newCols - oldCols;
+    grid.forEach(function (row) { for (var i = 0; i < add; i++) row.push(null); });
+  } else {
+    var need = oldCols - newCols, empties = emptyVisCols(c), order = [];
+    // 优先去掉最右侧连续空列，其次最左侧连续空列，最后其余空列（从右到左）
+    for (var k = oldCols - 1; k >= 0 && empties.indexOf(k) >= 0; k--) order.push(k);
+    for (var k = 0; k < oldCols && empties.indexOf(k) >= 0 && order.indexOf(k) < 0; k++) order.push(k);
+    for (var k = oldCols - 1; k >= 0; k--) if (empties.indexOf(k) >= 0 && order.indexOf(k) < 0) order.push(k);
+    var drop = {};
+    order.slice(0, need).forEach(function (col) { drop[col] = 1; });
+    grid = grid.map(function (row) {
+      var kept = [];
+      for (var k = 0; k < row.length; k++) if (!drop[k]) kept.push(row[k]);
+      while (kept.length > newCols) { var v = kept.pop(); if (v) overflow.push(v); }
+      return kept;
+    });
+  }
+  var visOut = [];
+  grid.forEach(function (row) { for (var k = 0; k < row.length; k++) visOut.push(row[k]); });
+  var out = c.flip ? visOut.reverse() : visOut;
+  overflow.forEach(function (sid) { out.push(sid); });
+  c.cols = newCols;
+  c.seats = out;
+  normSeats(c);
+}
 
 /* 任务：kind = 'att' 签到 / 'fix' 订正 */
 function classTasks(c) { return S.tasks.filter(function (t) { return t.classId === c.id; }); }
@@ -12863,9 +12914,12 @@ function render() {
   document.body.classList.toggle('tiering', !!tierMode);
   document.body.classList.toggle('swapping', !!swapMode);
   if (swapMode) {
-    $('#stats').innerHTML = '<div class="stat pickbar"><div><b>🔀 拖动排座位</b></div>' +
+    var ec = emptyVisCols(c), canTrim = c.cols > 1 && (ec.indexOf(c.cols - 1) >= 0 || ec.indexOf(0) >= 0);
+    $('#stats').innerHTML = '<div class="stat pickbar"><div><b>🔀 拖动排座位</b>（' + c.cols + ' 列）</div>' +
       '<div style="margin:4px 0 8px">直接<b>按住姓名拖动</b>到目标座位松手即可互换（也支持点两下互换）</div>' +
-      '<div class="btnrow mini" style="margin:0"><button id="swapAddRow">＋ 加空排</button><button id="swapFlip">🔄 讲台上下</button><button id="swapDone" class="on">✓ 完成</button></div></div>';
+      '<div class="btnrow mini" style="margin:0"><button id="swapAddRow">＋ 加空排</button>' +
+      (canTrim ? '<button id="swapTrimCol">✂️ 删空列</button>' : '') +
+      '<button id="swapFlip">🔄 讲台上下</button><button id="swapDone" class="on">✓ 完成</button></div></div>';
   }
   if (tierMode) {
     var tc = tierCounts(c);
@@ -13390,13 +13444,13 @@ function openMore() {
     '<button class="item blue" data-act="backup">💾 备份全部数据<span class="r">' + (days === null ? '从未备份' : days + ' 天前') + '</span></button>' +
     '<button class="item" data-act="restore">📥 从备份恢复</button></div>' +
     '<div class="group"><button class="item" data-act="help">❓ 使用说明</button>' +
-    '<button class="item" data-act="forceUpd">🔄 强制更新程序（不丢数据）<span class="r">v.0d3ab011b2</span></button></div>';
+    '<button class="item" data-act="forceUpd">🔄 强制更新程序（不丢数据）<span class="r">v.40a8c7f148</span></button></div>';
   openSheet('更多', html, {
     roster: openRoster,
     swap: function () { swapMode = true; swapFirst = null; tierMode = false; closeSheet(); render(); },
     tier: function () { tierMode = true; swapMode = false; swapFirst = null; closeSheet(); render(); $('#main').scrollTop = 0; },
     cloud: openCloudSync,
-    cols: function () { var v = prompt('每排几个座位（列数）？', c.cols); v = parseInt(v, 10); if (v >= 1 && v <= 14) { c.cols = v; normSeats(c); save(); scheduleCloudSync(); render(); openMore(); } },
+    cols: function () { var v = prompt('每排几个座位（列数）？', c.cols); v = parseInt(v, 10); if (v >= 1 && v <= 14) { resizeCols(c, v); save(); scheduleCloudSync(); render(); openMore(); } },
     flip: function () { c.flip = !c.flip; save(); scheduleCloudSync(); render(); openMore(); },
     sticker: openSticker, groups: openGroups,
     rename: function () { var v = prompt('班级名称', c.name); if (v && v.trim()) { c.name = v.trim(); save(); scheduleCloudSync(); render(); openMore(); } },
@@ -13659,6 +13713,7 @@ function pullCloud() {
       if (!localC) { localC = newClass(rc.className || '云端班'); S.classes.push(localC); }
       var cols = Math.max(1, rc.cols | 0 || localC.cols || 8);
       localC.cols = cols;
+      if (typeof rc.flip === 'boolean') localC.flip = rc.flip;
       var byName = {};
       localC.students.forEach(function (s) { byName[s.name] = s; });
       var maxIdx = -1;
@@ -13932,6 +13987,7 @@ function bind() {
   $('#stats').addEventListener('click', function (e) {
     if (e.target.id === 'swapDone') { swapMode = false; swapFirst = null; clearDrag(); normSeats(curClass()); save(); scheduleCloudSync(); render(); toast('座位已保存'); }
     else if (e.target.id === 'swapAddRow') { var c = curClass(); for (var k = 0; k < c.cols; k++) c.seats.push(null); save(); render(); }
+    else if (e.target.id === 'swapTrimCol') { var c = curClass(), ec = emptyVisCols(c); if (c.cols > 1 && ec.length) { var right = ec.indexOf(c.cols - 1) >= 0; resizeCols(c, c.cols - 1); save(); scheduleCloudSync(); render(); toast('已删去' + (right ? '最右侧' : '最左侧') + '空列（当前 ' + c.cols + ' 列）'); } }
     else if (e.target.id === 'swapFlip') { var c = curClass(); c.flip = !c.flip; save(); scheduleCloudSync(); render(); }
   });
   $('#viewBtn').addEventListener('click', function () { S.ui.view = S.ui.view === 'list' ? 'grid' : 'list'; save(); render(); $('#main').scrollTop = 0; });
